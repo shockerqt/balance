@@ -8,12 +8,13 @@ function load(reduced = false) {
   const file = path.join(root, 'src/components/meal/meal-group-feed.tsx');
   const m = new Module(file, module); m.filename = file;
   const stubs = { react: React, 'react/jsx-runtime': local('react/jsx-runtime'),
-    'react-native': { TouchableOpacity: host('Touch'), View: host('View') },
+    'react-native': { ScrollView: host('ScrollView'), TouchableOpacity: host('Touch'), View: host('View') },
     '@legendapp/list/reanimated': { AnimatedLegendList: props => React.createElement('List', props, props.data.map((item, index) => React.createElement(React.Fragment, { key: item.key }, props.renderItem({ item, index })))) },
     'react-native-reanimated': { useReducedMotion: () => reduced },
+    '@/lib/diary-clipboard': local('./src/lib/diary-clipboard.ts'),
     '@/lib/meal-groups': local('./src/lib/meal-groups.ts'),
     '@/lib/nutrition': local('./src/lib/nutrition.ts'),
-    '@/theme': { makeStyles: () => () => ({}) },
+    '@/theme': { font: {}, makeStyles: () => () => ({}) },
     '@/components/ui': { Icon: host('Icon'), Text: host('Text') } };
   m.require = n => { if (n in stubs) return stubs[n]; throw Error('Unexpected ' + n); };
   m._compile(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, file);

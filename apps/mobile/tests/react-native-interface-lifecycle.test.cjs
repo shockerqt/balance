@@ -423,19 +423,22 @@ async function clipboardDiary({ start = '2026-10-16', today = date, commit = asy
   const listeners = new Set(), writes = [], pushes = [], alerts = [];
   const publish = next => { documents = next; listeners.forEach(listener => listener()); };
   const useDocuments = () => React.useSyncExternalStore(listener => { listeners.add(listener); return () => listeners.delete(listener); }, () => documents);
-  const actions = { deleteMultipleFoods() {}, registerMealLogs: async docs => { writes.push(docs); await commit(docs); publish([...documents, ...docs]); } };
+  const actions = { deleteMultipleFoods() {}, registerMealLogs: async docs => { writes.push(docs); await commit(docs); const byId = new Map(documents.map(d => [d.id, d])); docs.forEach(d => byId.set(d.id, d)); publish([...byId.values()]); } };
   const host = name => props => React.createElement(name, props, props.children);
   const stubs = {
     react: React, 'react/jsx-runtime': local('react/jsx-runtime'),
-    'react-native': { View: host('View'), Alert: { alert: (...args) => alerts.push(args) } },
+    'react-native': { View: host('View'), TouchableOpacity: host('TouchableOpacity'), Alert: { alert: (...args) => alerts.push(args) } },
     'expo-router': { useRouter: () => ({ push: value => pushes.push(value) }), useFocusEffect: fn => React.useEffect(fn, [fn]) },
     'expo-router/react-navigation': { useIsFocused: () => true },
     'expo-crypto': { randomUUID: crypto.randomUUID },
     'react-native-reanimated': { __esModule: true, default: { View: host('AnimatedView') }, useSharedValue: v => React.useRef({ value: v }).current,
       useAnimatedStyle: () => ({}), useAnimatedReaction() {}, runOnJS: fn => fn },
-    '@/components/ui': { Button: host('Button'), Card: host('Card'), Text: host('Text') },
+    '@/components/ui': { Button: host('Button'), Card: host('Card'), Icon: host('Icon'), Text: host('Text') },
+    '@/theme': { font: { regular: 'Inter', semibold: 'InterSemiBold', displaySmall: 'BricolageSemiBold16', titleSheet: 'BricolageBold22' },
+      makeStyles: () => () => new Proxy({}, { get: () => ({}) }) },
+    '@/lib/nutrition': { formatCalories: n => String(Math.round(n)) },
     '@/hooks/use-meal-store': {
-      useMealDay: day => { const docs = useDocuments(); return React.useMemo(() => ({ foods: docs.filter(d => dates.toDateId(new Date(d.consumedAt)) === day).map(d => ({ id: d.id, name: 'Avena' })) }), [docs, day]); },
+      useMealDay: day => { const docs = useDocuments(); return React.useMemo(() => ({ foods: docs.filter(d => dates.toDateId(new Date(d.consumedAt)) === day).map(d => ({ id: d.id, name: 'Avena', calories: 310, time: dates.chileTimeString(d.consumedAt), consumedAt: d.consumedAt })) }), [docs, day]); },
       useMealHydrated: () => true, useMealActions: () => actions, useMealStore: () => ({ mealDocuments: useDocuments() }),
     },
     '@/hooks/use-preferences-store': { usePreferencesStore: () => ({}) },
@@ -443,9 +446,11 @@ async function clipboardDiary({ start = '2026-10-16', today = date, commit = asy
       useLogsSelectedDate: () => [React.useSyncExternalStore(nav.subscribe, nav.get), nav.set],
       useLogsDateRevision: () => React.useSyncExternalStore(nav.subscribe, nav.getRevision) },
     '@/lib/dates': dates,
+    '@/lib/diary-clipboard': local('./src/lib/diary-clipboard.ts'),
     './date-strip-header': { DateStripHeader: host('DateHeader') }, './sticky-macro-header': { StickyMacroHeader: host('Summary') },
     './native-day-window': { NativeDayWindow: props => React.createElement('Pager', props, props.renderDay(props.dateId)) },
     './meal-group-feed': { MealGroupFeed: host('Feed') },
+    './hour-sheet': { HourSheet: host('HourSheet') },
     './native/copy-selection-contract': local('./src/components/meal/native/copy-selection-contract.ts'),
   };
   const load = relative => {
@@ -454,93 +459,124 @@ async function clipboardDiary({ start = '2026-10-16', today = date, commit = asy
     m._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, filename);
     return m.exports;
   };
-  stubs['@/hooks/use-food-selection'] = load('src/hooks/use-food-selection.ts');
   const { ReactNativeDiary } = load('src/components/meal/react-native-diary.tsx');
   let view;
   await renderer.act(async () => { view = renderer.create(React.createElement(ReactNativeDiary, { today })); });
-  const button = title => view.root.findAllByType('Button').find(node => node.props.title === title);
-  return { nav, writes, pushes, alerts, button, at,
+  const control = label => view.root.findAllByType('TouchableOpacity').find(node => node.props.accessibilityLabel === label);
+  const feed = () => view.root.findByType('Feed').props;
+  const hourSheet = () => view.root.findAllByType('HourSheet')[0]?.props;
+  return { nav, writes, pushes, alerts, control, feed, hourSheet, at,
     get documents() { return documents; },
     pager: () => view.root.findByType('Pager').props,
-    async select(ids) { await renderer.act(async () => { view.root.findByType('Feed').props.onLongPressGroup(ids); }); },
-    async click(title) { assert.ok(button(title), `missing ${title}`); await renderer.act(async () => { await button(title).props.onPress(); }); },
+    async select(ids) { await renderer.act(async () => { feed().onLongPressGroup(ids); }); },
+    async click(label) { assert.ok(control(label), `missing ${label}`); await renderer.act(async () => { await control(label).props.onPress(); }); },
     async go(day) { await renderer.act(async () => { nav.set(day); }); },
     async change(next) { await renderer.act(async () => { publish(next); }); },
     async close() { await renderer.act(async () => view.unmount()); },
   };
 }
 
-test('diary Copiar a Hoy copies the selection at its original hours and jumps to today', async () => {
+test('diary carry-on-navigate carries selection into copy tray, restores on return, and pastes at original hours', async () => {
   const h = await clipboardDiary();
   try {
     await h.select([uuid(11), uuid(12)]);
     assert.equal(h.pager().scrollEnabled, false);
-    await h.click('Copiar a Hoy');
+    assert.ok(h.control('Copiar') && h.control('Mover') && h.control('Eliminar'));
+    // Navigate directly to another day without pressing Copiar first
+    await h.go('2026-10-20');
+    assert.equal(h.pager().scrollEnabled, true);
+    assert.ok(h.control('Pegar en sus horas'));
+    // Return to source day before dropping restores selection checkboxes
+    await h.go('2026-10-16');
+    assert.equal(h.pager().scrollEnabled, false);
+    assert.ok(h.control('Copiar'));
+    // Navigate again and paste at original hours
+    await h.go('2026-10-20');
+    await h.click('Pegar en sus horas');
     assert.equal(h.writes.length, 1);
     assert.deepEqual(h.writes[0].map(d => dates.chileTimeString(d.consumedAt)), ['08:15', '19:40']);
-    assert.ok(h.writes[0].every(d => dates.toDateId(new Date(d.consumedAt)) === date));
-    assert.equal(h.nav.get(), date); assert.equal(h.button('Copiar a Hoy'), undefined);
+    assert.ok(h.writes[0].every(d => dates.toDateId(new Date(d.consumedAt)) === '2026-10-20'));
+    assert.ok(h.control('Pegar en sus horas'), 'copy tray stays open for multi-paste');
   } finally { await h.close(); }
-  const future = await clipboardDiary({ start: '2026-10-25' });
-  try { await future.select([uuid(11)]); assert.ok(future.button('Copiar a Hoy'), 'future days also offer Copiar a Hoy'); }
-  finally { await future.close(); }
-  const today = await clipboardDiary({ start: date });
-  try { await today.select([uuid(11)]); assert.ok(today.button('Copiar')); assert.equal(today.button('Copiar a Hoy'), undefined); }
-  finally { await today.close(); }
 });
 
-test('diary Copiar a Hoy keeps the selection and its frozen IDs after a failed receipt', async () => {
+test('diary copy keeps frozen IDs after a failed receipt and guards double presses', async () => {
   let fail = true;
-  const h = await clipboardDiary({ commit: async () => { if (fail) throw Error('disk'); } });
-  try {
-    await h.select([uuid(11)]); await h.click('Copiar a Hoy');
-    assert.equal(h.alerts.length, 1); assert.equal(h.nav.get(), '2026-10-16'); assert.ok(h.button('Copiar a Hoy'));
-    fail = false; await h.click('Copiar a Hoy');
-    assert.deepEqual(h.writes[1].map(d => d.id), h.writes[0].map(d => d.id)); assert.equal(h.nav.get(), date);
-  } finally { await h.close(); }
-});
-
-test('diary Copiar keeps a clipboard across days, pastes at original hours on several days and guards double presses', async () => {
   const gate = deferred();
   let gated = false;
-  const h = await clipboardDiary({ commit: () => gated ? gate.promise : undefined });
+  const h = await clipboardDiary({
+    commit: async () => {
+      if (fail) throw Error('disk');
+      if (gated) await gate.promise;
+    },
+  });
   try {
-    await h.select([uuid(11), uuid(12)]); await h.click('Copiar');
-    assert.equal(h.pager().scrollEnabled, true, 'copying unlocks day paging');
-    assert.ok(h.button('2 copiados · Cancelar'));
-    await h.go('2026-10-20'); await h.click('Pegar aquí');
-    assert.equal(h.writes.length, 1);
-    assert.ok(h.writes[0].every(d => dates.toDateId(new Date(d.consumedAt)) === '2026-10-20'));
-    assert.deepEqual(h.writes[0].map(d => dates.chileTimeString(d.consumedAt)), ['08:15', '19:40']);
-    assert.ok(h.button('Pegar aquí'), 'the clipboard stays open for another day');
-    await h.go('2026-10-21'); gated = true;
+    await h.select([uuid(11)]);
+    await h.go('2026-10-20');
+    assert.ok(h.control('Pegar 08:15'));
+    await h.click('Pegar 08:15');
+    assert.equal(h.alerts.length, 1);
+    assert.ok(h.control('Pegar 08:15'));
+    fail = false;
+    gated = true;
     let first;
-    await renderer.act(async () => { first = h.button('Pegar aquí').props.onPress(); await h.button('Pegar aquí').props.onPress(); await tick(); });
+    await renderer.act(async () => { first = h.control('Pegar 08:15').props.onPress(); await h.control('Pegar 08:15').props.onPress(); await tick(); });
     await renderer.act(async () => { gate.resolve(); await first; await tick(); });
-    assert.equal(h.writes.length, 2, 'a second press while saving does not write again');
-    assert.ok(h.writes[1].every(d => dates.toDateId(new Date(d.consumedAt)) === '2026-10-21'));
-    assert.equal(new Set([...h.writes[0], ...h.writes[1]].map(d => d.id)).size, 4, 'each day paste is a fresh operation');
-    await h.select([h.writes[1][0].id]);
-    assert.equal(h.button('Pegar aquí'), undefined, 'the clipboard hides while a selection is active');
-    await h.click('1 seleccionados · Cancelar');
-    assert.ok(h.button('Pegar aquí'));
-    await h.click('2 copiados · Cancelar');
-    assert.equal(h.button('Pegar aquí'), undefined);
+    assert.equal(h.writes.length, 2, 'second press while saving does not write again');
+    assert.deepEqual(h.writes[1].map(d => d.id), h.writes[0].map(d => d.id), 'retry preserves frozen IDs');
   } finally { await h.close(); }
 });
 
-test('diary clipboard opens A fecha… with the copied revisions and rejects a changed source', async () => {
+test('diary Mover keeps items in transit without deleting until dropped across days or via HourSheet', async () => {
   const h = await clipboardDiary();
   try {
-    await h.select([uuid(11)]); await h.click('Copiar');
-    await h.click('A fecha…');
-    assert.deepEqual(h.pushes.pop(), { pathname: '/batch-copy', params: { dateId: '2026-10-16', ids: uuid(11), revisions: JSON.stringify({ [uuid(11)]: 1011 }) } });
-    assert.equal(h.button('Pegar aquí'), undefined, 'A fecha… hands the clipboard to the copy sheet');
-    await h.select([uuid(11)]); await h.click('Copiar');
-    await h.change(h.documents.map(d => d.id === uuid(11) ? { ...d, updatedAt: 2000 } : d));
-    await h.go('2026-10-20'); await h.click('Pegar aquí');
-    assert.equal(h.writes.length, 0); assert.match(h.alerts[0][1], /cambiaron/);
-    assert.ok(h.button('Pegar aquí'), 'a stale paste keeps the clipboard so the user can cancel or recopy');
+    await h.select([uuid(11)]);
+    await h.click('Mover');
+    assert.equal(h.writes.length, 0, 'entering Mover does not delete source items');
+    assert.equal(h.feed().trayMode, 'move');
+    assert.ok(h.feed().movingFoodIds.has(uuid(11)));
+    assert.ok(h.control('Hora exacta'));
+    // Open vernier HourSheet on same day and move to 14:30
+    await h.click('Hora exacta');
+    assert.ok(h.hourSheet() && h.hourSheet().visible === true);
+    await renderer.act(async () => { await h.hourSheet().onConfirm('14:30'); });
+    assert.equal(h.writes.length, 1);
+    assert.equal(h.writes[0][0].id, uuid(11));
+    assert.equal(dates.chileTimeString(h.writes[0][0].consumedAt), '14:30');
+    assert.equal(h.control('Hora exacta'), undefined, 'one-shot move clears tray after drop');
+
+    // Cross-day move via carry-on-navigate + switching tray to Mover
+    await h.select([uuid(12)]);
+    await h.go('2026-10-22');
+    await h.click('Modo mover');
+    assert.ok(h.control('Mover 19:40'));
+    await h.click('Mover 19:40');
+    assert.equal(h.writes.length, 2);
+    assert.equal(h.writes[1][0].id, uuid(12));
+    assert.equal(dates.toDateId(new Date(h.writes[1][0].consumedAt)), '2026-10-22');
+    assert.equal(h.control('Mover 19:40'), undefined);
   } finally { await h.close(); }
 });
-// --- end BAL-105 copy/clipboard ---
+
+test('diary rejects stale revision copy and drops via empty/populated quick-hour callback', async () => {
+  const h = await clipboardDiary();
+  try {
+    await h.select([uuid(11)]);
+    await h.click('Copiar');
+    assert.ok(h.feed().copiedFoodIds.has(uuid(11)), 'source day marks copied food IDs');
+    // Drop via quick-hour / inline callback on same day
+    await renderer.act(async () => { await h.feed().onDropAtHour('15:00'); });
+    assert.equal(h.writes.length, 1);
+    assert.equal(dates.chileTimeString(h.writes[0][0].consumedAt), '15:00');
+
+    // Stale revision rejected cleanly
+    await h.change(h.documents.map(d => d.id === uuid(11) ? { ...d, updatedAt: 2000 } : d));
+    await h.go('2026-10-23');
+    await h.click('Pegar 08:15');
+    assert.equal(h.writes.length, 1);
+    assert.match(h.alerts[0][1], /cambiaron/);
+    await h.click('Vaciar portapapeles');
+    assert.equal(h.control('Pegar 08:15'), undefined);
+  } finally { await h.close(); }
+});
+// --- end BAL-110 carry-on-navigate copy/move ---

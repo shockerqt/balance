@@ -53,6 +53,8 @@ const HourNode: React.FC<{
   );
 });
 
+import type { TrayMode } from '@/lib/diary-clipboard';
+
 export interface FeedActions {
   onSelectFood: (food: LoggedFoodItem) => void;
   onAddAtHour: (hour: string) => void;
@@ -62,6 +64,13 @@ export interface FeedActions {
   onLongPressGroup?: (foodIds: string[]) => void;
   onToggleSelectFood?: (foodId: string) => void;
   onToggleSelectGroup?: (foodIds: string[]) => void;
+  trayMode?: TrayMode | null;
+  copiedFoodIds?: ReadonlySet<string>;
+  movingFoodIds?: ReadonlySet<string>;
+  singleOriginHour?: string | null;
+  isTraySourceDate?: boolean;
+  onDropAtHour?: (hour: string) => void;
+  onCustomHour?: () => void;
 }
 
 export const RailRow = React.memo(function RailRow({ row, isLast, ...actions }: FeedActions & {

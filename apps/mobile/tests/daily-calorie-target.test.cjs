@@ -56,6 +56,7 @@ async function harness(populated, initialDoc) {
     '@/hooks/use-logs-date':{logsDateStore:nav,useLogsSelectedDate:()=>[today,()=>{}],useLogsDateRevision:()=>0},
     '@/components/weight/daily-weight-row':{DailyWeightRow:host('WeightRow')},
     '@/lib/dates':local('./src/lib/dates.ts'),'@/lib/nutrition':local('./src/lib/nutrition.ts'),'@/lib/day-targets':targets,
+    '@/lib/diary-clipboard':local('./src/lib/diary-clipboard.ts'),
     '@/lib/summary-buckets':local('./src/lib/summary-buckets.ts'),
     '@/dev/react-native-spike-gate':{reactNativeSpikeEnabled:false},
     '@/theme':{font:{},makeStyles:()=>()=>({}),useTheme:()=>({colors:{},space:{},type:{},radius:{},border:{}}),useThemeControls:()=>({preference:{appearance:'system'},ready:true})},
@@ -65,6 +66,7 @@ async function harness(populated, initialDoc) {
     './date-strip-header':{DateStripHeader:host('DateHeader')},'./sticky-macro-header':{StickyMacroHeader:host('DiaryCalories')},
     './native-day-window':{NativeDayWindow:props=>React.createElement('NativePager',props,props.renderDay(props.dateId))},
     './meal-group-feed':{MealGroupFeed:host('Feed')},
+    './hour-sheet':{HourSheet:host('HourSheet')},
   };
   const Settings=load('src/app/settings.tsx',stubs).default;
   const Diary=load('src/components/meal/react-native-diary.tsx',stubs).ReactNativeDiary;
