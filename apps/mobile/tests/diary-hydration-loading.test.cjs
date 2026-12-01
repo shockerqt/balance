@@ -51,6 +51,7 @@ function createHarness(initialToday = '2026-11-15') {
     const requireLocal = name => {
       if (name in extraStubs) return extraStubs[name];
       if (name === '@/services/config') return { API_BASE_URL: 'https://fixture.invalid/api' };
+      if (name === '@/lib/dates') return { ...dates, todayId: () => initialToday };
       if (name === './use-auth' || name === '@/hooks/use-auth') return { useAuth: () => ({ user: { id: account } }) };
       if (name === '@/services/storage') {
         return {
