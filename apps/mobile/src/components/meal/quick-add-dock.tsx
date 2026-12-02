@@ -35,10 +35,10 @@ const Horseshoe = React.memo(function Horseshoe({ size }: { size: number }) {
   </View>;
 });
 
-type Props = { children: React.ReactNode; contextKey: string; weightAvailable: boolean; onFood: (time?: string) => void; onWeight: () => void };
+type Props = { children: React.ReactNode; contextKey: string; weightAvailable: boolean; onFood: (time?: string) => void; onWeight: () => void; selectionBar?: React.ReactNode };
 type Mode = 'none' | 'menu' | 'hour';
 /** A single responder owns the original + from initial contact through release. */
-export function QuickAddDock({ children, contextKey, weightAvailable, onFood, onWeight }: Props) {
+export function QuickAddDock({ children, contextKey, weightAvailable, onFood, onWeight, selectionBar }: Props) {
   const theme = useTheme();
   const size = Math.min(288, useWindowDimensions().width - 16);
   const [mode, setMode] = useState<Mode>('none');
@@ -56,6 +56,7 @@ export function QuickAddDock({ children, contextKey, weightAvailable, onFood, on
     generation.current++; clearTimer(); gesture.current = null; bounds.current = null; setVisual(null); changeMode('none');
   }, [clearTimer, changeMode]);
   useLayoutEffect(() => { cancel(); }, [contextKey, weightAvailable, size, cancel]);
+  useLayoutEffect(() => { if (selectionBar) cancel(); }, [selectionBar, cancel]);
   useFocusEffect(useCallback(() => { focused.current = true; return () => { focused.current = false; cancel(); }; }, [cancel]));
   useEffect(() => () => { clearTimer(); generation.current++; }, [clearTimer]);
   const finish = useCallback((outcome: PlusGestureState['outcome'], expected: number) => {
@@ -172,8 +173,8 @@ export function QuickAddDock({ children, contextKey, weightAvailable, onFood, on
         {visual?.phase !== 'radial' ? <Text variant="label" tone="accent">Cancelar</Text> : null}
       </TouchableOpacity>
     </View> : null}
-    <View style={{ position: 'absolute', bottom: 15, left: 10, right: 10, height: 52, flexDirection: 'row', alignItems: 'center' }}>
-      {mode === 'none' ? <>{nav.slice(0, 2)}{plus}{nav.slice(2)}</> : <>{action('Peso', () => choose('weight', renderedGeneration), !weightAvailable)}{plus}{action('Ahora', () => choose('food', renderedGeneration))}</>}
+    <View style={{ position: 'absolute', bottom: selectionBar ? 0 : 15, top: selectionBar ? 0 : undefined, left: 10, right: 10, height: selectionBar ? 75 : 52, flexDirection: 'row', alignItems: 'center' }}>
+      {selectionBar ? selectionBar : mode === 'none' ? <>{nav.slice(0, 2)}{plus}{nav.slice(2)}</> : <>{action('Peso', () => choose('weight', renderedGeneration), !weightAvailable)}{plus}{action('Ahora', () => choose('food', renderedGeneration))}</>}
     </View>
   </View>
   </>;
