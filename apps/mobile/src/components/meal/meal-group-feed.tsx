@@ -337,6 +337,28 @@ export const MealGroupFeed = React.memo(function MealGroupFeed({
   }, [actions.trayMode, actions.isSelectionMode, actions.singleOriginHour, groups.length, loggedHourPrefixes, handlers, styles]);
 
   const bottomSpace = actions.isSelectionMode || actions.trayMode ? 120 : 16;
+  const feedExtraData = useMemo(
+    () => ({
+      isSelectionMode: actions.isSelectionMode,
+      selectedFoodIds: actions.selectedFoodIds,
+      copiedFoodIds: actions.copiedFoodIds,
+      movingFoodIds: actions.movingFoodIds,
+      trayMode: actions.trayMode,
+      singleOriginHour: actions.singleOriginHour,
+      isTraySourceDate: actions.isTraySourceDate,
+      showMacros,
+    }),
+    [
+      actions.isSelectionMode,
+      actions.selectedFoodIds,
+      actions.copiedFoodIds,
+      actions.movingFoodIds,
+      actions.trayMode,
+      actions.singleOriginHour,
+      actions.isTraySourceDate,
+      showMacros,
+    ],
+  );
 
   return (
     <AnimatedLegendList
@@ -350,6 +372,7 @@ export const MealGroupFeed = React.memo(function MealGroupFeed({
       }}
       onMomentumScrollEnd={(event) => snap(event.nativeEvent.contentOffset.y)}
       data={groups}
+      extraData={feedExtraData}
       renderItem={renderItem}
       keyExtractor={keyExtractor}
       recycleItems
