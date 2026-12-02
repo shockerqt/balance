@@ -343,7 +343,7 @@ export function ReactNativeDiary({
         revision={revision}
         readRevision={logsDateStore.getRevision}
         active={active}
-        scrollEnabled={!isSelectingCurrentDay}
+        scrollEnabled={true}
         position={position}
         interaction={interaction}
         onSettle={settle}
@@ -831,7 +831,7 @@ function SelectionBar({
     <View style={inDock ? styles.selectionBarInDock : styles.selectionBar} testID="diary-selection-bar">
       <View style={styles.selectionFixed}>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Salir de selección" style={styles.iconBtn} onPress={onClose}>
-          <Icon name="x" size={16} tone="primary" />
+          <Icon name="x" size={17} tone="primary" />
         </TouchableOpacity>
         <View style={styles.selectionMeta} accessibilityLiveRegion="polite">
           <Text style={styles.selectionCount}>{count}</Text>
@@ -840,15 +840,15 @@ function SelectionBar({
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.selectionActions}>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Copiar" style={styles.actionBtn} onPress={onCopy}>
-          <Icon name="copy" size={14} tone="primary" />
+          <Icon name="copy" size={15} tone="primary" />
           <Text style={styles.actionLabel}>Copiar</Text>
         </TouchableOpacity>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Mover" style={styles.actionBtn} onPress={onMove}>
-          <Icon name="arrow-right" size={14} tone="primary" />
+          <Icon name="arrow-right" size={15} tone="primary" />
           <Text style={styles.actionLabel}>Mover</Text>
         </TouchableOpacity>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Eliminar" style={[styles.actionBtn, styles.deleteBtn]} onPress={onDelete}>
-          <Icon name="trash-2" size={14} color={theme.colors.macroFat} />
+          <Icon name="trash-2" size={15} color={theme.colors.macroFat} />
           <Text style={[styles.actionLabel, styles.deleteLabel]}>Eliminar</Text>
         </TouchableOpacity>
       </ScrollView>

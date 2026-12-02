@@ -58,7 +58,7 @@ const FoodRow = React.memo(function FoodRow({
     >
       {actions.isSelectionMode ? (
         <View style={[styles.check, selected && styles.checkOn]}>
-          {selected ? <Icon name="check" size={12} tone="onPrimary" /> : null}
+          {selected ? <View style={styles.checkGlyph} /> : null}
         </View>
       ) : null}
       <View style={styles.main}>
@@ -135,8 +135,8 @@ const Group = React.memo(function Group({
         >
           {actions.isSelectionMode ? (
             <View style={[styles.check, groupMark !== 'none' && styles.checkOn]}>
-              {groupMark === 'all' ? <Icon name="check" size={12} tone="onPrimary" /> : null}
-              {groupMark === 'some' ? <Icon name="minus" size={12} tone="onPrimary" /> : null}
+              {groupMark === 'all' ? <View style={styles.checkGlyph} /> : null}
+              {groupMark === 'some' ? <View style={styles.minusGlyph} /> : null}
             </View>
           ) : null}
           <Text variant="hour">{group.hour}</Text>
@@ -418,6 +418,11 @@ const useStyles = makeStyles((t) => ({
     borderWidth: 1.5, borderColor: t.colors.lineStrong, alignItems: 'center', justifyContent: 'center',
   },
   checkOn: { backgroundColor: t.colors.primary, borderColor: t.colors.primary },
+  checkGlyph: {
+    width: 9, height: 5, borderLeftWidth: 2, borderBottomWidth: 2, borderColor: t.colors.onPrimary,
+    transform: [{ translateY: -1 }, { rotate: '-45deg' }],
+  },
+  minusGlyph: { width: 9, height: 2, borderRadius: 1, backgroundColor: t.colors.onPrimary },
   quickStrip: {
     marginHorizontal: t.space.xl, marginBottom: t.space.md, paddingVertical: 12, paddingHorizontal: 14,
     backgroundColor: t.colors.surface, borderWidth: t.border.hairline, borderColor: t.colors.border,

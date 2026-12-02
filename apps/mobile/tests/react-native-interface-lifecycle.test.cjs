@@ -480,7 +480,7 @@ test('diary carry-on-navigate carries selection into copy tray, restores on retu
   const h = await clipboardDiary();
   try {
     await h.select([uuid(11), uuid(12)]);
-    assert.equal(h.pager().scrollEnabled, false);
+    assert.equal(h.pager().scrollEnabled, true, 'horizontal swipe stays enabled to carry selection across days');
     assert.ok(h.control('Copiar') && h.control('Mover') && h.control('Eliminar'));
     // Navigate directly to another day without pressing Copiar first
     await h.go('2026-10-20');
@@ -488,7 +488,7 @@ test('diary carry-on-navigate carries selection into copy tray, restores on retu
     assert.ok(h.control('Pegar en sus horas'));
     // Return to source day before dropping restores selection checkboxes
     await h.go('2026-10-16');
-    assert.equal(h.pager().scrollEnabled, false);
+    assert.equal(h.pager().scrollEnabled, true);
     assert.ok(h.control('Copiar'));
     // Navigate again and paste at original hours
     await h.go('2026-10-20');
