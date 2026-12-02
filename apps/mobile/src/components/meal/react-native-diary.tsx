@@ -104,7 +104,7 @@ export function ReactNativeDiary({
 
   // Carry-on-navigate: leaving source day while selecting carries items into an implicit copy tray;
   // returning to source day before dropping restores selection checkboxes.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const sel = selectionRef.current;
     const currentTray = trayRef.current;
     if (sel && sel.date !== date && sel.ids.size > 0) {
@@ -312,7 +312,7 @@ export function ReactNativeDiary({
     [isSelectingCurrentDay, selection, onSelectionBar, selectedCalories, clearSelection, enterExplicitTray, removeSelected],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!onSelectionBar) return;
     onSelectionBar(selectionBarNode);
   }, [onSelectionBar, selectionBarNode]);
