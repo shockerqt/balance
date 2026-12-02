@@ -31,6 +31,7 @@ function InterfaceSession() {
   const router = useRouter();
   const theme = useTheme();
   const [destination, setDestination] = useState(0);
+  const [selectionBar, setSelectionBar] = useState<React.ReactNode>(null);
   const [date] = useLogsSelectedDate();
   const [measurementDate, setMeasurementDate] = useState(date);
   const preference = usePreferencesStore();
@@ -63,12 +64,12 @@ function InterfaceSession() {
         accessibilityElementsHidden={destination !== 0}
         importantForAccessibility={destination === 0 ? 'auto' : 'no-hide-descendants'}
       >
-        <Diary today={today} active={destination === 0} />
+        <Diary today={today} active={destination === 0} onSelectionBar={setSelectionBar} />
       </View>
       {destination === 1 ? <Measurements date={measurementDate} today={today} onDate={setMeasurementDate} /> : destination === 2 ?
         <ReactNativeSummary onOpen={(selected, body) => { logsDateStore.set(selected); setMeasurementDate(selected); setDestination(body ? 1 : 0); }} /> : destination === 3 ? <Profile /> : null}
     </View>
-    <QuickAddDock contextKey={`${target}:${destination}`} weightAvailable={weightAvailable} onFood={registerFood} onWeight={registerWeight}>
+    <QuickAddDock contextKey={`${target}:${destination}`} weightAvailable={weightAvailable} onFood={registerFood} onWeight={registerWeight} selectionBar={destination === 0 ? selectionBar : null}>
       {[0, 1, 2, 3].map(index => <TouchableOpacity key={index} accessibilityRole="tab" accessibilityLabel={destinations[index].title} accessibilityState={{ selected: destination === index }} onPress={() => setDestination(index)}
           style={{ flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center', gap: 3 }}>
           <Icon name={destinations[index].icon} size={22} tone={destination === index ? 'primary' : 'secondary'} />

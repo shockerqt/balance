@@ -427,7 +427,7 @@ async function clipboardDiary({ start = '2026-10-16', today = date, commit = asy
   const host = name => props => React.createElement(name, props, props.children);
   const stubs = {
     react: React, 'react/jsx-runtime': local('react/jsx-runtime'),
-    'react-native': { View: host('View'), TouchableOpacity: host('TouchableOpacity'), Alert: { alert: (...args) => alerts.push(args) } },
+    'react-native': { View: host('View'), ScrollView: host('ScrollView'), TouchableOpacity: host('TouchableOpacity'), Alert: { alert: (...args) => alerts.push(args) } },
     'expo-router': { useRouter: () => ({ push: value => pushes.push(value) }), useFocusEffect: fn => React.useEffect(fn, [fn]) },
     'expo-router/react-navigation': { useIsFocused: () => true },
     'expo-crypto': { randomUUID: crypto.randomUUID },
@@ -435,7 +435,7 @@ async function clipboardDiary({ start = '2026-10-16', today = date, commit = asy
       useAnimatedStyle: () => ({}), useAnimatedReaction() {}, runOnJS: fn => fn },
     '@/components/ui': { Button: host('Button'), Card: host('Card'), Icon: host('Icon'), Text: host('Text') },
     '@/theme': { font: { regular: 'Inter', semibold: 'InterSemiBold', displaySmall: 'BricolageSemiBold16', titleSheet: 'BricolageBold22' },
-      makeStyles: () => () => new Proxy({}, { get: () => ({}) }) },
+      makeStyles: () => () => new Proxy({}, { get: () => ({}) }), useTheme: () => ({ colors: { macroFat: '#C2336B' } }) },
     '@/lib/nutrition': { formatCalories: n => String(Math.round(n)) },
     '@/hooks/use-meal-store': {
       useMealDay: day => { const docs = useDocuments(); return React.useMemo(() => ({ foods: docs.filter(d => dates.toDateId(new Date(d.consumedAt)) === day).map(d => ({ id: d.id, name: 'Avena', calories: 310, time: dates.chileTimeString(d.consumedAt), consumedAt: d.consumedAt })) }), [docs, day]); },

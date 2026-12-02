@@ -89,7 +89,7 @@ function createHarness(initialToday = '2026-11-15') {
   const diaryStubs = {
     react: React,
     'react/jsx-runtime': local('react/jsx-runtime'),
-    'react-native': { View: host('View'), TouchableOpacity: host('TouchableOpacity'), Alert: { alert() {} } },
+    'react-native': { View: host('View'), ScrollView: host('ScrollView'), TouchableOpacity: host('TouchableOpacity'), Alert: { alert() {} } },
     'expo-router': { useRouter: () => ({ push() {} }), useFocusEffect: fn => React.useEffect(fn, [fn]) },
     'expo-router/react-navigation': { useIsFocused: () => true },
     'expo-crypto': { randomUUID: () => require('node:crypto').randomUUID() },
@@ -102,7 +102,7 @@ function createHarness(initialToday = '2026-11-15') {
       useSharedValue: initial => React.useRef({ value: initial }).current,
     },
     '@/components/ui': { Button: host('Button'), Card: host('Card'), Icon: host('Icon'), Text: host('Text') },
-    '@/theme': { font: {}, makeStyles: () => () => ({}) },
+    '@/theme': { font: {}, makeStyles: () => () => ({}), useTheme: () => ({ colors: { macroFat: '#C2336B' } }) },
     '@/lib/nutrition': { formatCalories: n => String(Math.round(n)) },
     '@/lib/diary-clipboard': local('./src/lib/diary-clipboard.ts'),
     './hour-sheet': { HourSheet: host('HourSheet') },

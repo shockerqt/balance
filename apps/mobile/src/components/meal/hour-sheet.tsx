@@ -138,15 +138,16 @@ export function HourSheet({
 
             <View style={styles.steppers}>
               {STEPPERS.map((s) => (
-                <Button
+                <TouchableOpacity
                   key={s.label}
-                  title={s.label}
-                  variant="secondary"
-                  size="md"
+                  accessibilityRole="button"
+                  accessibilityLabel={s.label}
                   disabled={saving}
-                  style={styles.step}
+                  style={[styles.step, saving && { opacity: 0.45 }]}
                   onPress={() => setBounded(minsRef.current + s.delta)}
-                />
+                >
+                  <Text style={styles.stepText}>{s.label}</Text>
+                </TouchableOpacity>
               ))}
             </View>
 
@@ -198,5 +199,10 @@ const useStyles = makeStyles((t) => ({
   rulerLabel: { position: 'absolute', left: -40, top: 36, width: 80, textAlign: 'center', fontFamily: font.semibold },
   needle: { position: 'absolute', left: '50%', top: 0, width: 2.5, height: 34, borderRadius: 2, backgroundColor: t.colors.primary, transform: [{ translateX: -1.25 }] },
   steppers: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  step: { flex: 1, backgroundColor: t.colors.background },
+  step: {
+    flex: 1, minHeight: 44, borderRadius: 14,
+    borderWidth: 1, borderColor: t.colors.lineStrong, backgroundColor: t.colors.background,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  stepText: { fontFamily: font.semibold, fontSize: 14, color: t.colors.text, fontVariant: ['tabular-nums'] },
 }));

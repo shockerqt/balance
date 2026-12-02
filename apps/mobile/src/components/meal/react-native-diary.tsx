@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Alert, TouchableOpacity, View } from 'react-native';
+import { Alert, ScrollView, TouchableOpacity, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
 import { useIsFocused } from 'expo-router/react-navigation';
@@ -26,7 +26,7 @@ import {
   type TrayMode,
 } from '@/lib/diary-clipboard';
 import { formatCalories } from '@/lib/nutrition';
-import { font, makeStyles } from '@/theme';
+import { font, makeStyles, useTheme } from '@/theme';
 import { DateStripHeader } from './date-strip-header';
 import { StickyMacroHeader } from './sticky-macro-header';
 import { NativeDayWindow } from './native-day-window';
@@ -37,7 +37,15 @@ import { prepareSelectionCopy, selectionCopyPlanIsCurrent, type SelectionCopyPla
 
 type ActiveSelection = { date: string; ids: ReadonlySet<string> };
 
-export function ReactNativeDiary({ today = todayId(), active: tabActive = true }: { today?: string; active?: boolean }) {
+export function ReactNativeDiary({
+  today = todayId(),
+  active: tabActive = true,
+  onSelectionBar,
+}: {
+  today?: string;
+  active?: boolean;
+  onSelectionBar?: (bar: React.ReactNode) => void;
+}) {
   const routeFocused = useIsFocused();
   const active = routeFocused && tabActive;
   const [date, setDate] = useLogsSelectedDate();
@@ -288,6 +296,34 @@ export function ReactNativeDiary({ today = todayId(), active: tabActive = true }
   const trayHours = useMemo(() => (tray ? trayOriginHours(tray.entries) : []), [tray]);
   const trayCalories = useMemo(() => (tray ? trayTotalCalories(tray.entries) : 0), [tray]);
 
+  const selectionBarNode = useMemo(
+    () =>
+      isSelectingCurrentDay && selection ? (
+        <SelectionBar
+          inDock={Boolean(onSelectionBar)}
+          count={selection.ids.size}
+          calories={selectedCalories}
+          onClose={clearSelection}
+          onCopy={() => enterExplicitTray('copy')}
+          onMove={() => enterExplicitTray('move')}
+          onDelete={removeSelected}
+        />
+      ) : null,
+    [isSelectingCurrentDay, selection, onSelectionBar, selectedCalories, clearSelection, enterExplicitTray, removeSelected],
+  );
+
+  useEffect(() => {
+    if (!onSelectionBar) return;
+    onSelectionBar(selectionBarNode);
+  }, [onSelectionBar, selectionBarNode]);
+
+  useEffect(
+    () => () => {
+      onSelectionBar?.(null);
+    },
+    [onSelectionBar],
+  );
+
   return (
     <View style={{ flex: 1 }}>
       <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 5, overflow: 'hidden' }, headerStyle]}>
@@ -314,16 +350,7 @@ export function ReactNativeDiary({ today = todayId(), active: tabActive = true }
         renderDay={renderDay}
       />
       {selection || tray ? <TrayOperationsBridge opsRef={trayOpsRef} onSavingChange={setTraySaving} /> : null}
-      {isSelectingCurrentDay && selection ? (
-        <SelectionBar
-          count={selection.ids.size}
-          calories={selectedCalories}
-          onClose={clearSelection}
-          onCopy={() => enterExplicitTray('copy')}
-          onMove={() => enterExplicitTray('move')}
-          onDelete={removeSelected}
-        />
-      ) : null}
+      {!onSelectionBar ? selectionBarNode : null}
       {tray && !isSelectingCurrentDay ? (
         <ClipboardTray
           tray={tray}
@@ -495,21 +522,25 @@ const DiaryDay = React.memo(function DiaryDay({
             </Text>
           </View>
           <View style={styles.quickGrid}>
-            {QUICK_HOURS.map((h) => {
-              const label = formatHour(h);
-              const isOrigin = singleOriginHour === label;
-              return (
-                <TouchableOpacity
-                  key={h}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${moving ? 'Mover' : 'Pegar'} a las ${label}`}
-                  style={[styles.quickGridCell, isOrigin && styles.quickGridOrigin]}
-                  onPress={() => onDropAtHour(label)}
-                >
-                  <Text style={styles.quickGridText}>{label}</Text>
-                </TouchableOpacity>
-              );
-            })}
+            {[0, 4, 8, 12].map((start) => (
+              <View key={start} style={styles.quickGridRow}>
+                {QUICK_HOURS.slice(start, start + 4).map((h) => {
+                  const label = formatHour(h);
+                  const isOrigin = singleOriginHour === label;
+                  return (
+                    <TouchableOpacity
+                      key={h}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${moving ? 'Mover' : 'Pegar'} a las ${label}`}
+                      style={[styles.quickGridCell, isOrigin && styles.quickGridOrigin]}
+                      onPress={() => onDropAtHour(label)}
+                    >
+                      <Text style={styles.quickGridText}>{label}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            ))}
           </View>
           <TouchableOpacity
             accessibilityRole="button"
@@ -778,6 +809,7 @@ function useSelectionTrayActions() {
 }
 
 function SelectionBar({
+  inDock = false,
   count,
   calories,
   onClose,
@@ -785,6 +817,7 @@ function SelectionBar({
   onMove,
   onDelete,
 }: {
+  inDock?: boolean;
   count: number;
   calories: number;
   onClose: () => void;
@@ -793,8 +826,9 @@ function SelectionBar({
   onDelete: () => void;
 }) {
   const styles = useStyles();
+  const theme = useTheme();
   return (
-    <View style={styles.selectionBar} testID="diary-selection-bar">
+    <View style={inDock ? styles.selectionBarInDock : styles.selectionBar} testID="diary-selection-bar">
       <View style={styles.selectionFixed}>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Salir de selección" style={styles.iconBtn} onPress={onClose}>
           <Icon name="x" size={16} tone="primary" />
@@ -804,7 +838,7 @@ function SelectionBar({
           <Text style={styles.selectionKcal}>{formatCalories(calories)} kcal</Text>
         </View>
       </View>
-      <View style={styles.selectionActions}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.selectionActions}>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Copiar" style={styles.actionBtn} onPress={onCopy}>
           <Icon name="copy" size={14} tone="primary" />
           <Text style={styles.actionLabel}>Copiar</Text>
@@ -814,10 +848,10 @@ function SelectionBar({
           <Text style={styles.actionLabel}>Mover</Text>
         </TouchableOpacity>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Eliminar" style={[styles.actionBtn, styles.deleteBtn]} onPress={onDelete}>
-          <Icon name="trash-2" size={14} tone="danger" />
+          <Icon name="trash-2" size={14} color={theme.colors.macroFat} />
           <Text style={[styles.actionLabel, styles.deleteLabel]}>Eliminar</Text>
         </TouchableOpacity>
-      </View>
+      </ScrollView>
     </View>
   );
 }
@@ -901,6 +935,9 @@ const useStyles = makeStyles((t) => ({
     paddingHorizontal: 10, paddingVertical: 10,
     backgroundColor: t.colors.surface, borderTopWidth: t.border.hairline, borderTopColor: t.colors.border,
   },
+  selectionBarInDock: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6,
+  },
   selectionFixed: {
     flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: 8,
     borderRightWidth: t.border.hairline, borderRightColor: t.colors.border,
@@ -908,31 +945,35 @@ const useStyles = makeStyles((t) => ({
   selectionMeta: { justifyContent: 'center' },
   selectionCount: { fontFamily: font.displaySmall, fontSize: 15, lineHeight: 17, color: t.colors.text, fontVariant: ['tabular-nums'] },
   selectionKcal: { fontFamily: font.regular, fontSize: 11, lineHeight: 13, color: t.colors.textSecondary, fontVariant: ['tabular-nums'] },
-  selectionActions: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  selectionActions: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   iconBtn: {
     width: 36, height: 36, borderRadius: 12, backgroundColor: t.colors.track,
     alignItems: 'center', justifyContent: 'center',
   },
   actionBtn: {
-    flex: 1, minHeight: 40, paddingHorizontal: 8, borderRadius: 12,
+    minHeight: 40, paddingHorizontal: 10, borderRadius: 12,
     borderWidth: t.border.hairline, borderColor: t.colors.lineStrong, backgroundColor: t.colors.surface,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4,
   },
   actionLabel: { fontFamily: font.semibold, fontSize: 12.5, color: t.colors.text },
-  deleteBtn: { borderColor: t.colors.macroFat, backgroundColor: t.colors.surfaceRaised },
+  deleteBtn: { borderColor: `${t.colors.macroFat}52`, backgroundColor: `${t.colors.macroFat}14` },
   deleteLabel: { color: t.colors.macroFat },
   trayWrap: { position: 'absolute', bottom: 10, left: 12, right: 12, zIndex: 8 },
   tray: {
     flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8,
     backgroundColor: t.colors.surface, borderRadius: 16,
     borderWidth: t.border.hairline, borderColor: t.colors.lineStrong,
-    shadowColor: t.colors.shadow, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.16, shadowRadius: 14, elevation: 6,
+    shadowColor: t.colors.shadow, shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: t.scheme === 'dark' ? 0.45 : 0.12, shadowRadius: 16, elevation: 6,
   },
   trayInfo: { flex: 1, minWidth: 0, gap: 4 },
   traySummary: { fontFamily: font.semibold, fontSize: 12.5, color: t.colors.text, fontVariant: ['tabular-nums'] },
   modeSwitch: { flexDirection: 'row', alignSelf: 'flex-start', padding: 2, borderRadius: 8, backgroundColor: t.colors.track },
   modeBtn: { minHeight: 22, paddingHorizontal: 8, borderRadius: 6, justifyContent: 'center' },
-  modeBtnActive: { backgroundColor: t.colors.surface },
+  modeBtnActive: {
+    backgroundColor: t.colors.surface,
+    shadowColor: t.colors.shadow, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.12, shadowRadius: 2, elevation: 1,
+  },
   modeText: { fontFamily: font.semibold, fontSize: 11, color: t.colors.textSecondary },
   modeTextActive: { color: t.colors.text },
   primaryBtn: {
@@ -943,9 +984,10 @@ const useStyles = makeStyles((t) => ({
   emptyDrop: { marginHorizontal: 20, marginTop: 14, padding: 16, gap: 12 },
   emptyDropHead: { gap: 2 },
   emptyDropTitle: { fontFamily: font.displaySmall, fontSize: 17, color: t.colors.text },
-  quickGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  quickGrid: { gap: 8 },
+  quickGridRow: { flexDirection: 'row', gap: 8 },
   quickGridCell: {
-    width: '23%', flexGrow: 1, minHeight: 42, borderRadius: 12,
+    flex: 1, minHeight: 42, borderRadius: 12,
     backgroundColor: t.colors.track, alignItems: 'center', justifyContent: 'center',
   },
   quickGridOrigin: { borderWidth: 1.5, borderColor: t.colors.primary },

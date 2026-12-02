@@ -34,11 +34,11 @@ async function harness(renderDays = false) {
   });
   const stubs = {
     react: React, 'react/jsx-runtime': local('react/jsx-runtime'),
-    'react-native': { View: host('View'), TouchableOpacity: host('TouchableOpacity'), Alert: { alert() {} } },
+    'react-native': { View: host('View'), ScrollView: host('ScrollView'), TouchableOpacity: host('TouchableOpacity'), Alert: { alert() {} } },
     'expo-router': { useRouter: () => ({ push: value => pushes.push(value) }), useFocusEffect: fn => React.useEffect(fn, [fn]) }, 'expo-router/react-navigation': { useIsFocused: () => true },
     'react-native-reanimated': { __esModule: true, default: { View: host('AnimatedView') }, useAnimatedStyle: fn => ({ read: fn }), useAnimatedReaction(prepare, react) { React.useEffect(() => { const r = { prepare, react, previous: null }; reactions.push(r); return () => reactions.splice(reactions.indexOf(r), 1); }); }, runOnJS: fn => fn, useSharedValue: initial => { const ref = React.useRef(null); if (!ref.current) { ref.current = { value: initial }; shared.push(ref.current); } return ref.current; } },
     '@/components/ui': { Button: host('Button'), Card: host('Card'), Icon: host('Icon'), Text: host('Text') },
-    '@/theme': { font: {}, makeStyles: () => () => ({}) },
+    '@/theme': { font: {}, makeStyles: () => () => ({}), useTheme: () => ({ colors: { macroFat: '#C2336B' } }) },
     '@/lib/nutrition': { formatCalories: n => String(Math.round(n)) },
     '@/lib/diary-clipboard': local('./src/lib/diary-clipboard.ts'),
     './hour-sheet': { HourSheet: host('HourSheet') },
