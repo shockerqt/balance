@@ -1,0 +1,70 @@
+.main {
+  flex: 999 1 560px;
+  min-width: 0;
+  max-width: 760px;
+  padding: 32px clamp(16px, 3vw, 40px);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tight {
+  gap: 12px;
+}
+
+.goals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.inline {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.compact {
+  min-height: 44px;
+}
+
+.toggleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  border-top: 1px solid var(--bal-track);
+  padding-top: 12px;
+  cursor: pointer;
+}
+
+.rowTitle {
+  display: block;
+  font-weight: 500;
+}
+
+.checkbox {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--bal-ink);
+}
+
+.split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.split button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Balance · Configuración</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.bl{--ground:#F7F7F5;--surface:#FFFFFF;--ink:#16181D;--ink2:#5A606B;--onInk:#FFFFFF;--line:#E4E5E1;--lineStrong:#D5D7D2;--track:#ECEDE9;--protein:#2F5BEA;--carbs:#B97A00;--fat:#C2336B;--link:#2F5BEA;--danger:#B42318}
+.bd{--ground:#101113;--surface:#1A1C20;--ink:#ECEDEA;--ink2:#A3A8B1;--onInk:#101113;--line:#2A2D33;--lineStrong:#5A606B;--track:#2A2D33;--protein:#7DA0FF;--carbs:#E3AC3A;--fat:#F27AA6;--link:#8FB0FF;--danger:#FF8A80}
+.bl,.bd{font-family:Inter,system-ui,sans-serif;color:var(--ink);background:var(--ground)}
+.disp{font-family:'Bricolage Grotesque',Inter,sans-serif;font-variant-numeric:tabular-nums}
+a{color:var(--link)}a:hover{color:var(--ink)}
+button,input{font:inherit;color:inherit}
+</style>
+</helmet>
+<div class="{{themeClass}}" style="min-height: 100vh; display: flex; flex-wrap: wrap; align-items: stretch">
+
+<nav aria-label="Principal" style="flex: 1 1 232px; max-width: 100%; box-sizing: border-box; padding: 24px 16px; display: flex; flex-direction: column; gap: 4px; border-right: 1px solid var(--line); background: var(--surface)">
+<div class="disp" style="font-size: 22px; font-weight: 700; padding: 4px 12px 20px">Balance</div>
+<a href="Main.dc.html" style="display: flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 14px; color: var(--ink); text-decoration: none; font-weight: 500">Diario</a>
+<a href="Biblioteca.dc.html" style="display: flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 14px; color: var(--ink); text-decoration: none; font-weight: 500">Biblioteca</a>
+<a href="Resumen.dc.html" style="display: flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 14px; color: var(--ink); text-decoration: none; font-weight: 500">Resumen</a>
+<a href="Ajustes.dc.html" style="display: flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 14px; background: var(--ink); color: var(--onInk); text-decoration: none; font-weight: 500">Configuración</a>
+</nav>
+
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px clamp(16px, 3vw, 40px); display: flex; flex-direction: column; gap: 20px; max-width: 760px">
+<h1 class="disp" style="margin: 0; font-size: 30px; line-height: 32px; letter-spacing: -0.6px; font-weight: 700">Configuración</h1>
+
+<section style="background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600">Meta diaria</h2>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px">
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 500">Calorías (kcal)<input value="2200" style="min-height: 44px; padding: 0 14px; border: 1px solid var(--lineStrong); border-radius: 16px; background: var(--ground); font-size: 15px"></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 500">Proteína (g)<input value="150" style="min-height: 44px; padding: 0 14px; border: 1px solid var(--lineStrong); border-radius: 16px; background: var(--ground); font-size: 15px"></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 500">Carbohidratos (g)<input value="240" style="min-height: 44px; padding: 0 14px; border: 1px solid var(--lineStrong); border-radius: 16px; background: var(--ground); font-size: 15px"></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 500">Grasa (g)<input value="70" style="min-height: 44px; padding: 0 14px; border: 1px solid var(--lineStrong); border-radius: 16px; background: var(--ground); font-size: 15px"></label>
+</div>
+<button style="align-self: flex-start; min-height: 44px; padding: 0 20px; border-radius: 14px; border: 0; background: var(--ink); color: var(--onInk); font-weight: 600; cursor: pointer">Guardar meta</button>
+</section>
+
+<section style="background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600">Modo</h2>
+<div role="group" aria-label="Modo de color" style="display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--track); align-self: flex-start">
+<button style="min-height: 36px; padding: 0 16px; border-radius: 999px; border: 0; background: var(--surface); font-weight: 600; cursor: pointer">Sistema</button>
+<button style="min-height: 36px; padding: 0 16px; border-radius: 999px; border: 0; background: transparent; cursor: pointer">Claro</button>
+<button style="min-height: 36px; padding: 0 16px; border-radius: 999px; border: 0; background: transparent; cursor: pointer">Oscuro</button>
+</div>
+<label style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; border-top: 1px solid var(--track); padding-top: 12px">
+<span><span style="display: block; font-weight: 500">Seguimiento de peso</span><span style="font-size: 13px; color: var(--ink2)">Desactivarlo oculta la sección sin borrar el historial</span></span>
+<input type="checkbox" checked style="width: 22px; height: 22px; accent-color: var(--ink)">
+</label>
+</section>
+
+<section style="background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600">Datos</h2>
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+<span><span style="display: block; font-weight: 500">Importar desde MacroFactor</span><span style="font-size: 13px; color: var(--ink2)">Archivo .xlsx de exportación</span></span>
+<button style="min-height: 44px; padding: 0 16px; border-radius: 14px; border: 1px solid var(--lineStrong); background: transparent; font-weight: 500; cursor: pointer">Seleccionar archivo</button>
+</div>
+</section>
+
+<section style="background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+<span><span style="display: block; font-weight: 500">Sesión</span><span style="font-size: 13px; color: var(--ink2)">Conectado con Google</span></span>
+<button style="min-height: 44px; padding: 0 16px; border-radius: 14px; border: 1px solid var(--lineStrong); background: transparent; color: var(--danger); font-weight: 500; cursor: pointer">Cerrar sesión</button>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() {
+return { themeClass: this.props.dark ? 'bd' : 'bl' };
+}
+}
+</script>
+</body>
+</html>

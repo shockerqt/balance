@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Balance · Diario</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.bl{--ground:#F7F7F5;--surface:#FFFFFF;--ink:#16181D;--ink2:#5A606B;--onInk:#FFFFFF;--line:#E4E5E1;--lineStrong:#D5D7D2;--track:#ECEDE9;--protein:#2F5BEA;--carbs:#B97A00;--fat:#C2336B;--bar:#8A8F99;--barEmpty:#D5D7D2;--goal:#9CA1AA;--link:#2F5BEA;--danger:#B42318}
+.bd{--ground:#101113;--surface:#1A1C20;--ink:#ECEDEA;--ink2:#A3A8B1;--onInk:#101113;--line:#2A2D33;--lineStrong:#5A606B;--track:#2A2D33;--protein:#7DA0FF;--carbs:#E3AC3A;--fat:#F27AA6;--bar:#6E747F;--barEmpty:#3A3E46;--goal:#8A8F99;--link:#8FB0FF;--danger:#FF8A80}
+.bl,.bd{font-family:Inter,system-ui,sans-serif;color:var(--ink);background:var(--ground)}
+.disp{font-family:'Bricolage Grotesque',Inter,sans-serif;font-variant-numeric:tabular-nums}
+.num{font-variant-numeric:tabular-nums}
+a{color:var(--link)}a:hover{color:var(--ink)}
+button,input{font:inherit;color:inherit}
+</style>
+</helmet>
+<div class="{{themeClass}}" style="min-height: 100vh; display: flex; flex-wrap: wrap; align-items: stretch">
+
+<nav aria-label="Principal" style="flex: 1 1 232px; max-width: 100%; box-sizing: border-box; padding: 24px 16px; display: flex; flex-direction: column; gap: 4px; border-right: 1px solid var(--line); background: var(--surface)">
+<div class="disp" style="font-size: 22px; font-weight: 700; padding: 4px 12px 20px">Balance</div>
+<a href="Main.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 14px; background: var(--ink); color: var(--onInk); text-decoration: none; font-weight: 500"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="3" width="16" height="18" rx="3"></rect><path d="M8 8h8M8 12h8M8 16h5"></path></svg>Diario</a>
+<a href="Biblioteca.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 14px; color: var(--ink); text-decoration: none; font-weight: 500"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 4h4v16H5zM10 4h4v16h-4zM15.5 5l3.5 1-3 14-3.5-1"></path></svg>Biblioteca</a>
+<a href="Resumen.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 14px; color: var(--ink); text-decoration: none; font-weight: 500"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 20V11M10 20V5M15 20v-7M20 20V9"></path></svg>Resumen</a>
+<a href="Ajustes.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 14px; color: var(--ink); text-decoration: none; font-weight: 500"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"></circle><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"></path></svg>Configuración</a>
+<div style="flex-grow: 1"></div>
+<div style="display: flex; align-items: center; gap: 8px; padding: 12px; font-size: 13px; color: var(--ink2)"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 999px; background: var(--protein)"></span>Sincronizado · hace 1 min</div>
+</nav>
+
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px clamp(16px, 3vw, 40px); display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start">
+
+<section aria-label="Diario del día" style="flex: 2 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+<header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px">
+<div>
+<div style="font-size: 13px; color: var(--ink2)">Viernes 4 de diciembre</div>
+<h1 class="disp" style="margin: 0; font-size: 30px; line-height: 32px; letter-spacing: -0.6px; font-weight: 700">Hoy</h1>
+</div>
+<div style="display: flex; gap: 8px">
+<button aria-label="Día anterior" style="width: 44px; height: 44px; border-radius: 14px; border: 1px solid var(--lineStrong); background: var(--surface); cursor: pointer">‹</button>
+<button style="min-height: 44px; padding: 0 16px; border-radius: 14px; border: 1px solid var(--lineStrong); background: var(--surface); cursor: pointer; font-weight: 500">Elegir fecha</button>
+<button aria-label="Día siguiente" style="width: 44px; height: 44px; border-radius: 14px; border: 1px solid var(--lineStrong); background: var(--surface); cursor: pointer">›</button>
+</div>
+</header>
+
+<div role="list" aria-label="Semana" style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px">
+<sc-for list="{{week}}" as="d" hint-placeholder-count="7">
+<div role="listitem" style="{{d.style}}"><span style="font-size: 12px; font-weight: 500; opacity: 0.8">{{d.l}}</span><span class="disp" style="font-size: 17px; font-weight: 600">{{d.n}}</span></div>
+</sc-for>
+</div>
+
+<div style="background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 24px; display: flex; flex-wrap: wrap; gap: 32px">
+<div style="flex: 1 1 220px; display: flex; flex-direction: column; gap: 12px">
+<div style="font-size: 15px; font-weight: 600">Calorías</div>
+<div style="display: flex; align-items: baseline; gap: 8px"><span class="disp" style="font-size: 40px; line-height: 40px; font-weight: 700; letter-spacing: -0.8px">1.603</span><span style="font-size: 13px; color: var(--ink2)">de 2.200 kcal</span></div>
+<div style="height: 10px; border-radius: 999px; background: var(--track); overflow: hidden"><div style="width: 73%; height: 100%; background: var(--ink); border-radius: 999px"></div></div>
+<div style="font-size: 13px; color: var(--ink2)">Quedan 597 kcal</div>
+</div>
+<div style="flex: 2 1 300px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px">
+<sc-for list="{{macros}}" as="m" hint-placeholder-count="4">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between; font-size: 12px; font-weight: 500"><span>{{m.name}}</span><span class="num" style="color: var(--ink2)">{{m.val}}</span></div>
+<div style="height: 6px; border-radius: 999px; background: var(--track); overflow: hidden"><div style="{{m.bar}}"></div></div>
+</div>
+</sc-for>
+</div>
+<a href="#detalle" style="flex-basis: 100%; font-size: 13px; font-weight: 500">Ver detalle nutricional del día →</a>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 12px 10px 20px; border-radius: 16px; background: var(--ink); color: var(--onInk)">
+<span style="font-weight: 600; flex-grow: 1">2 seleccionados</span>
+<button style="min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer">Copiar a…</button>
+<button style="min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer">Mover a…</button>
+<button style="min-height: 36px; padding: 0 14px; border-radius: 999px; border: 0; background: var(--onInk); color: var(--ink); cursor: pointer">Eliminar</button>
+</div>
+
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="4">
+<div style="background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden">
+<div style="display: flex; align-items: center; justify-content: space-between; padding: 14px 20px">
+<span class="disp" style="font-size: 16px; font-weight: 600">{{g.hour}}</span>
+<span class="num" style="font-size: 13px; color: var(--ink2)">{{g.total}} kcal</span>
+</div>
+<sc-for list="{{g.rows}}" as="r" hint-placeholder-count="2">
+<div style="display: flex; align-items: center; gap: 14px; padding: 12px 20px; border-top: 1px solid var(--track)">
+<input type="checkbox" aria-label="Seleccionar {{r.name}}" checked="{{r.sel}}" style="width: 18px; height: 18px; accent-color: var(--ink)">
+<div style="flex-grow: 1; min-width: 0">
+<div style="font-size: 15px; font-weight: 500">{{r.name}}</div>
+<div class="num" style="font-size: 13px; color: var(--ink2)">{{r.portion}} · P {{r.p}} · C {{r.c}} · G {{r.f}}</div>
+</div>
+<span class="num" style="font-size: 15px; font-weight: 600">{{r.kcal}}</span>
+</div>
+</sc-for>
+</div>
+</sc-for>
+</section>
+
+<aside aria-label="Registrar" style="flex: 1 1 340px; min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<h2 class="disp" style="margin: 0; font-size: 22px; line-height: 24px; font-weight: 700">Registrar</h2>
+<label style="display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 14px; border: 1px solid var(--lineStrong); border-radius: 16px; background: var(--ground)">
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6"></circle><path d="M20 20l-4.5-4.5"></path></svg>
+<input type="search" value="yog" aria-label="Buscar alimento" style="border: 0; outline: 0; background: transparent; flex-grow: 1; font-size: 15px">
+<kbd style="font-size: 12px; color: var(--ink2); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px">/</kbd>
+</label>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<button style="min-height: 36px; padding: 0 14px; border-radius: 999px; border: 0; background: var(--ink); color: var(--onInk); cursor: pointer">Ahora · 17:05</button>
+<button style="min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--lineStrong); background: transparent; cursor: pointer">Otra hora</button>
+<button style="min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--lineStrong); background: transparent; cursor: pointer">Crear alimento</button>
+</div>
+<div style="font-size: 12px; font-weight: 500; color: var(--ink2)">Resultados</div>
+<sc-for list="{{results}}" as="x" hint-placeholder-count="4">
+<div style="display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--track)">
+<div style="flex-grow: 1; min-width: 0"><div style="font-weight: 500">{{x.name}}</div><div class="num" style="font-size: 13px; color: var(--ink2)">{{x.meta}}</div></div>
+<button aria-label="{{x.action}}" style="{{x.btn}}">{{x.icon}}</button>
+</div>
+</sc-for>
+<div style="border-radius: 16px; background: var(--track); padding: 14px 16px; display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 12px; font-weight: 500; color: var(--ink2)">Por agregar (2)</div>
+<div style="display: flex; justify-content: space-between"><span>Yogur griego natural · 170 g</span><a href="#porcion" style="font-size: 13px">Ajustar</a></div>
+<div style="display: flex; justify-content: space-between"><span>Arándanos · 80 g</span><a href="#porcion" style="font-size: 13px">Ajustar</a></div>
+</div>
+<button style="min-height: 48px; border-radius: 14px; border: 0; background: var(--ink); color: var(--onInk); font-weight: 600; cursor: pointer">Agregar (2) a las 17:05</button>
+</aside>
+
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() {
+const days = [['L','30',1],['M','1',1],['M','2',1],['J','3',1],['V','4',2],['S','5',0],['D','6',0]];
+const base = 'display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 0;border-radius:14px;';
+const week = days.map(([l,n,s]) => ({ l, n, style: base + (s===2 ? 'background:var(--ink);color:var(--onInk)' : s===1 ? 'background:var(--track)' : 'border:1px solid var(--line);color:var(--ink2)') }));
+const mk = (name, val, pct, color) => ({ name, val, bar: 'width:' + pct + '%;height:100%;border-radius:999px;background:var(' + color + ')' });
+const macros = [mk('Proteína','112 / 150 g',75,'--protein'), mk('Carbohidratos','168 / 240 g',70,'--carbs'), mk('Grasa','54 / 70 g',77,'--fat'), mk('Fibra','21 / 30 g',70,'--ink2')];
+const r = (name, portion, kcal, p, c, f, sel) => ({ name, portion, kcal, p, c, f, sel: !!sel });
+const groups = [
+{ hour: '08:10', total: 425, rows: [r('Avena con leche','60 g + 200 ml',320,14,48,8), r('Plátano','1 unidad · 118 g',105,1,27,0)] },
+{ hour: '13:30', total: 542, rows: [r('Pechuga de pollo a la plancha','150 g',248,46,0,5,1), r('Arroz blanco cocido','180 g',234,4,51,1,1), r('Ensalada de lechuga y tomate','1 plato',60,2,8,3)] },
+{ hour: '17:00', total: 320, rows: [r('Yogur griego natural','170 g',146,17,6,7), r('Almendras','30 g',174,6,6,15)] },
+{ hour: '20:45', total: 316, rows: [r('Pan integral','2 rebanadas',160,8,28,2), r('Huevos revueltos','2 unidades',156,13,1,11)] }
+];
+const add = 'width:40px;height:40px;border-radius:12px;border:1px solid var(--lineStrong);background:transparent;cursor:pointer;font-size:18px';
+const added = 'width:40px;height:40px;border-radius:12px;border:0;background:var(--ink);color:var(--onInk);cursor:pointer;font-size:16px';
+const results = [
+{ name: 'Yogur griego natural', meta: '170 g · 146 kcal · reciente', icon: '✓', action: 'Quitar de la lista', btn: added },
+{ name: 'Yogur natural descremado', meta: '125 g · 52 kcal', icon: '+', action: 'Agregar', btn: add },
+{ name: 'Yogur con frutilla', meta: '120 g · 98 kcal', icon: '+', action: 'Agregar', btn: add },
+{ name: 'Arándanos', meta: '80 g · 46 kcal · frecuente', icon: '✓', action: 'Quitar de la lista', btn: added }
+];
+return { themeClass: this.props.dark ? 'bd' : 'bl', week, macros, groups, results };
+}
+}
+</script>
+</body>
+</html>

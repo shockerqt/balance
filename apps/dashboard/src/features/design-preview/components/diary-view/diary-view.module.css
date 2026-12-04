@@ -1,0 +1,267 @@
+.main {
+  flex: 999 1 560px;
+  min-width: 0;
+  padding: 32px clamp(16px, 3vw, 40px);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 32px;
+  align-items: flex-start;
+}
+
+.diary {
+  flex: 2 1 560px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.dateNav {
+  display: flex;
+  gap: 8px;
+}
+
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.day {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 0;
+  border-radius: var(--radius-control);
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.dayActive {
+  background: var(--bal-ink);
+  color: var(--bal-on-ink);
+}
+
+.dayLogged {
+  background: var(--bal-track);
+  color: var(--bal-ink);
+}
+
+.dayEmpty {
+  background: transparent;
+  border-color: var(--bal-line);
+  color: var(--bal-ink2);
+}
+
+.dayInitial {
+  font-size: 12px;
+  font-weight: 500;
+  opacity: 0.8;
+}
+
+.dayNumber {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 32px;
+}
+
+.calories {
+  flex: 1 1 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.caloriesTitle {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.caloriesValue {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.bigNumber {
+  font-size: 40px;
+  line-height: 40px;
+  font-weight: 700;
+  letter-spacing: -0.8px;
+}
+
+.calorieTrack {
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: var(--bal-track);
+  overflow: hidden;
+}
+
+.calorieFill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--bal-ink);
+}
+
+.macros {
+  flex: 2 1 300px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 24px;
+}
+
+.macro {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.macroHead {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 8px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.macroValue {
+  color: var(--bal-ink2);
+  white-space: nowrap;
+}
+
+.detailLink {
+  flex-basis: 100%;
+  text-align: left;
+}
+
+.detail {
+  flex-basis: 100%;
+  margin: -16px 0 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px 16px;
+  font-size: 13px;
+}
+
+.detail dt {
+  color: var(--bal-ink2);
+}
+
+.detail dd {
+  margin: 0;
+  font-weight: 500;
+}
+
+.batchBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px 10px 20px;
+  border-radius: var(--radius-field);
+  background: var(--bal-ink);
+  color: var(--bal-on-ink);
+}
+
+.batchCount {
+  font-weight: 600;
+  flex-grow: 1;
+}
+
+.batchTarget {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.batchTarget input {
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+}
+
+.batchButton {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.batchPrimary {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  border: 0;
+  background: var(--bal-on-ink);
+  color: var(--bal-ink);
+  cursor: pointer;
+}
+
+.empty {
+  color: var(--bal-ink2);
+  font-size: 15px;
+}
+
+.group {
+  background: var(--bal-surface);
+  border: 1px solid var(--bal-line);
+  border-radius: var(--radius-field);
+  overflow: hidden;
+}
+
+.groupHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+}
+
+.groupTime {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--bal-track);
+  cursor: pointer;
+}
+
+.checkbox {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--bal-ink);
+}
+
+.rowBody {
+  flex-grow: 1;
+  min-width: 0;
+}
+
+.rowName {
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.rowKcal {
+  font-size: 15px;
+  font-weight: 600;
+}

@@ -1,0 +1,160 @@
+.main {
+  flex: 999 1 560px;
+  min-width: 0;
+  padding: 32px clamp(16px, 3vw, 40px);
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+}
+
+.stat {
+  padding: 20px;
+}
+
+.statValue {
+  font-size: 32px;
+  line-height: 44px;
+  font-weight: 700;
+}
+
+.unit {
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--bal-ink2);
+}
+
+.chartCard {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.chartHead {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chart {
+  position: relative;
+  height: 220px;
+  display: grid;
+  align-items: end;
+}
+
+.goalLine {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 2px dashed var(--bal-goal);
+  pointer-events: none;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.bar {
+  width: 100%;
+  max-width: 28px;
+  border-radius: 6px 6px 2px 2px;
+}
+
+.barPast {
+  background: var(--bal-bar);
+}
+
+.barToday {
+  background: var(--bal-ink);
+}
+
+.barEmpty {
+  background: var(--bal-bar-empty);
+}
+
+.barLabel {
+  height: 18px;
+  font-size: 12px;
+  color: var(--bal-ink2);
+  white-space: nowrap;
+}
+
+.weightRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  align-items: stretch;
+}
+
+.weightCard {
+  flex: 2 1 480px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.weightChart {
+  width: 100%;
+  height: 180px;
+}
+
+.weightLegend {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--bal-ink2);
+}
+
+.stepper {
+  flex: 1 1 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.stepperRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.stepButton {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--bal-line-strong);
+  background: transparent;
+  color: var(--bal-ink);
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.stepperValue {
+  text-align: center;
+}
+
+.bigNumber {
+  font-size: 40px;
+  line-height: 40px;
+  font-weight: 700;
+}
+
+.center {
+  text-align: center;
+}

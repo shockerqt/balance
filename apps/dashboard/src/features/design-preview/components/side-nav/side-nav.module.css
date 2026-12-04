@@ -1,0 +1,103 @@
+.nav {
+  flex: 0 0 232px;
+  max-width: 100%;
+  padding: 24px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-right: 1px solid var(--bal-line);
+  background: var(--bal-surface);
+}
+
+.brand {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+  padding: 4px 12px 20px;
+}
+
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--bal-ink);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.item:hover {
+  background: var(--bal-track);
+}
+
+.itemActive,
+.itemActive:hover {
+  background: var(--bal-ink);
+  color: var(--bal-on-ink);
+}
+
+.spacer {
+  flex-grow: 1;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  font-size: 13px;
+  color: var(--bal-ink2);
+}
+
+.statusDot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--bal-protein);
+}
+
+/* Narrow widths (main column under 560px): the nav stacks above the content as a compact tab row. */
+@media (max-width: 820px) {
+  .nav {
+    flex-basis: 100%;
+    padding: 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--bal-line);
+  }
+
+  .brand {
+    padding: 4px 8px 8px;
+    font-size: 20px;
+  }
+
+  .items {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .item {
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    min-height: 52px;
+    padding: 4px;
+    font-size: 12px;
+    text-align: center;
+  }
+
+  .spacer,
+  .status {
+    display: none;
+  }
+}

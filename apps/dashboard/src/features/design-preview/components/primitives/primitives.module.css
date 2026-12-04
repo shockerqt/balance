@@ -1,0 +1,240 @@
+/* Shared primitives reproducing docs/design/reference/web artboards. */
+
+.display {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.eyebrow {
+  font-size: 13px;
+  color: var(--bal-ink2);
+}
+
+.label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--bal-ink2);
+}
+
+.pageTitle {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 30px;
+  line-height: 32px;
+  letter-spacing: -0.6px;
+  font-weight: 700;
+}
+
+.panelTitle {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  line-height: 24px;
+  font-weight: 700;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.card {
+  background: var(--bal-surface);
+  border: 1px solid var(--bal-line);
+  border-radius: var(--radius-card);
+  padding: 24px;
+}
+
+.pageHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.button {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--bal-line-strong);
+  background: var(--bal-surface);
+  color: var(--bal-ink);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.buttonGhost {
+  background: transparent;
+}
+
+.buttonPrimary {
+  min-height: 48px;
+  padding: 0 20px;
+  border-radius: var(--radius-control);
+  border: 0;
+  background: var(--bal-ink);
+  color: var(--bal-on-ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.buttonPrimary:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.buttonDanger {
+  color: var(--bal-danger);
+}
+
+.iconButton {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--bal-line-strong);
+  background: var(--bal-surface);
+  color: var(--bal-ink);
+  cursor: pointer;
+}
+
+.chip {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--bal-line-strong);
+  background: transparent;
+  color: var(--bal-ink);
+  cursor: pointer;
+}
+
+.chipActive {
+  border-color: transparent;
+  background: var(--bal-ink);
+  color: var(--bal-on-ink);
+}
+
+.segmented {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--bal-track);
+  align-self: flex-start;
+}
+
+.segment {
+  min-height: 36px;
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
+  border: 0;
+  background: transparent;
+  color: var(--bal-ink);
+  cursor: pointer;
+}
+
+.segmentActive {
+  background: var(--bal-surface);
+  font-weight: 600;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--bal-line-strong);
+  border-radius: var(--radius-field);
+  background: var(--bal-ground);
+}
+
+.searchInput {
+  border: 0;
+  outline: 0;
+  background: transparent;
+  flex-grow: 1;
+  min-width: 0;
+  font-size: 15px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.fieldInput {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--bal-line-strong);
+  border-radius: var(--radius-field);
+  background: var(--bal-ground);
+  font-size: 15px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+}
+
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  margin-right: 6px;
+}
+
+.dotProtein {
+  background: var(--bal-protein);
+}
+
+.dotCarbs {
+  background: var(--bal-carbs);
+}
+
+.dotFat {
+  background: var(--bal-fat);
+}
+
+.meter {
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--bal-track);
+  overflow: hidden;
+}
+
+.meterFill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+}
+
+.linkButton {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--bal-link);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.linkButton:hover {
+  color: var(--bal-ink);
+}
+
+.inset {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: var(--radius-field);
+  background: var(--bal-track);
+}
