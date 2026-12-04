@@ -1,0 +1,181 @@
+.main {
+  flex: 999 1 560px;
+  min-width: 0;
+  padding: 32px clamp(16px, 3vw, 40px);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 32px;
+  align-items: flex-start;
+}
+
+.list {
+  flex: 2 1 560px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.actions button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.create {
+  min-height: 44px;
+  padding: 0 16px;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+.search {
+  flex: 1 1 280px;
+  background: var(--bal-surface);
+}
+
+.sorts {
+  display: flex;
+  gap: 8px;
+}
+
+.tableWrap {
+  background: var(--bal-surface);
+  border: 1px solid var(--bal-line);
+  border-radius: var(--radius-field);
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 560px;
+  font-size: 15px;
+}
+
+.table th {
+  padding: 14px 12px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--bal-ink2);
+}
+
+.table td {
+  padding: 12px;
+}
+
+.table th.right,
+.table td.right {
+  text-align: right;
+}
+
+.table th.first,
+.table td.first {
+  padding-left: 20px;
+}
+
+.table th.last,
+.table td.last {
+  padding-right: 20px;
+}
+
+.row {
+  border-top: 1px solid var(--bal-track);
+  cursor: pointer;
+}
+
+.row:hover,
+.rowSelected {
+  background: var(--bal-track);
+}
+
+.name {
+  font-weight: 500;
+}
+
+.kcal {
+  font-weight: 600;
+}
+
+.muted {
+  color: var(--bal-ink2);
+}
+
+.sheet {
+  flex: 1 1 340px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.portions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.portion {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 6px 6px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--bal-surface);
+  font-size: 13px;
+}
+
+.portionRemove {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--bal-ink2);
+  cursor: pointer;
+}
+
+.portionAdd {
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px dashed var(--bal-line-strong);
+  background: transparent;
+  color: var(--bal-ink);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.portionForm {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.portionForm input {
+  background: var(--bal-surface);
+}
+
+.confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}

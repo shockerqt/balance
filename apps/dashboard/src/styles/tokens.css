@@ -14,3 +14,59 @@
   --color-text-faint: #34404c;
   --color-accent: #6ea8ff;
 }
+
+/*
+ * Balance design preview (BAL-111). Mirrors apps/mobile/src/theme/palettes.ts
+ * and docs/design/reference/web. Scoped to the design shell so the default
+ * terminal app keeps the palette above.
+ */
+[data-balance-scheme] {
+  --font-display: "Bricolage Grotesque", Inter, system-ui, sans-serif;
+  --font-body: Inter, system-ui, sans-serif;
+  --radius-pill: 999px;
+  --radius-control: 14px;
+  --radius-field: 16px;
+  --radius-card: 20px;
+}
+
+[data-balance-scheme="light"] {
+  color-scheme: light;
+  --bal-ground: #f7f7f5;
+  --bal-surface: #ffffff;
+  --bal-ink: #16181d;
+  --bal-ink2: #5a606b;
+  --bal-on-ink: #ffffff;
+  --bal-line: #e4e5e1;
+  --bal-line-strong: #d5d7d2;
+  --bal-track: #ecede9;
+  --bal-protein: #2f5bea;
+  --bal-carbs: #b97a00;
+  --bal-fat: #c2336b;
+  --bal-bar: #8a8f99;
+  --bal-bar-empty: #d5d7d2;
+  --bal-goal: #9ca1aa;
+  --bal-link: #2f5bea;
+  --bal-focus: #2f5bea;
+  --bal-danger: #b42318;
+}
+
+[data-balance-scheme="dark"] {
+  color-scheme: dark;
+  --bal-ground: #101113;
+  --bal-surface: #1a1c20;
+  --bal-ink: #ecedea;
+  --bal-ink2: #a3a8b1;
+  --bal-on-ink: #101113;
+  --bal-line: #2a2d33;
+  --bal-line-strong: #5a606b;
+  --bal-track: #2a2d33;
+  --bal-protein: #7da0ff;
+  --bal-carbs: #e3ac3a;
+  --bal-fat: #f27aa6;
+  --bal-bar: #6e747f;
+  --bal-bar-empty: #3a3e46;
+  --bal-goal: #8a8f99;
+  --bal-link: #8fb0ff;
+  --bal-focus: #8fb0ff;
+  --bal-danger: #ff8a80;
+}
