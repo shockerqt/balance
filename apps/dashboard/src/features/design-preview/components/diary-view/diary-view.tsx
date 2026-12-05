@@ -25,7 +25,7 @@ function percent(value: number, goal: number): number {
   return goal > 0 ? Math.min(100, Math.round((value / goal) * 100)) : 0;
 }
 
-export function DiaryView({ state, dispatch }: ViewProps) {
+export function DiaryView({ state, dispatch, writeBlocked }: ViewProps) {
   const main = useRef<HTMLElement>(null);
   const toolbar = useRef<HTMLDivElement>(null);
   const [pickingDate, setPickingDate] = useState(false);
@@ -41,7 +41,7 @@ export function DiaryView({ state, dispatch }: ViewProps) {
   const carrying = Boolean(sourceDate && (sourceDate !== state.dateId || trayMode));
   const actionLabel = trayMode === 'move' ? 'Mover' : 'Copiar';
   const editing = state.entries.find((entry) => entry.id === editingId);
-  const editingFood = editing && foodById(state, editing.foodId);
+  const editingFood = editing && (editing.historicalFood ?? foodById(state, editing.foodId));
   const totals = dayTotals(state, state.dateId);
   const groups = groupsByHour(state, state.dateId);
   const logged = datesWithEntries(state);
@@ -92,7 +92,7 @@ export function DiaryView({ state, dispatch }: ViewProps) {
   };
 
   const paste = (time?: string) => {
-    dispatch({ type: trayMode === 'move' ? 'moveSelected' : 'copySelected', toDateId: state.dateId, time });
+    if (dispatch({ type: trayMode === 'move' ? 'moveSelected' : 'copySelected', toDateId: state.dateId, time }) === false) return;
     setTrayMode(null);
     setChoosingHour(false);
   };
@@ -147,7 +147,7 @@ export function DiaryView({ state, dispatch }: ViewProps) {
           {showRegister ? 'Cerrar registro' : '+ Registrar alimento'}
         </Button>
         <div id="diary-register" className={`${styles.registerSlot} ${showRegister ? styles.registerOpen : ''}`}>
-          <LogPanel state={state} dispatch={dispatch} />
+          <LogPanel state={state} dispatch={dispatch} writeBlocked={writeBlocked} />
         </div>
         <div role="list" aria-label="Semana" className={styles.week}>
           {weekOf(state.dateId).map((dateId) => {
@@ -205,7 +205,7 @@ export function DiaryView({ state, dispatch }: ViewProps) {
         )}
 
         {groups.map((group) => (
-          <div key={group.time} className={styles.group}>
+          <div key={group.id} className={styles.group}>
             <DiaryGroupHeader
               time={group.time}
               totals={group.totals}
@@ -213,10 +213,11 @@ export function DiaryView({ state, dispatch }: ViewProps) {
               selected={group.entries.every((entry) => state.selection.includes(entry.id))}
               onToggle={() => toggle(group.entries.map((entry) => entry.id))}
               onPaste={carrying ? () => paste(group.time) : undefined}
+              writeBlocked={writeBlocked}
               actionLabel={actionLabel}
             />
             {group.entries.map((entry) => {
-              const food = foodById(state, entry.foodId);
+              const food = entry.historicalFood ?? foodById(state, entry.foodId);
               return (
                 <DiaryFoodRow
                   key={entry.id}
@@ -226,6 +227,7 @@ export function DiaryView({ state, dispatch }: ViewProps) {
                   selected={!carrying && state.selection.includes(entry.id)}
                   selecting={selectionCount > 0 && !carrying}
                   editable={Boolean(food)}
+                  diaryMacros={state.diaryMacros !== false}
                   onEdit={() => setEditingId(entry.id)}
                   onToggle={() => toggle([entry.id])}
                 />
@@ -250,20 +252,20 @@ export function DiaryView({ state, dispatch }: ViewProps) {
                   <Toolbar.Input type="time" value={pasteTime} onChange={(event) => setPasteTime(event.target.value)} />
                 </label>
                 <Toolbar.Button type="button" className={styles.batchButton} onClick={() => setChoosingHour(false)}>Cancelar</Toolbar.Button>
-                <Toolbar.Button type="button" className={styles.batchPrimary} disabled={!pasteTime} onClick={() => paste(pasteTime)}>{actionLabel}</Toolbar.Button>
+                <Toolbar.Button type="button" className={styles.batchPrimary} disabled={!pasteTime || writeBlocked} onClick={() => paste(pasteTime)}>{actionLabel}</Toolbar.Button>
               </>
             ) : carrying ? (
               <>
                 <Toolbar.Button type="button" className={styles.batchButton} onClick={clear}>Cancelar</Toolbar.Button>
                 <Toolbar.Button type="button" className={styles.batchButton} onClick={() => setChoosingHour(true)}>Otra hora</Toolbar.Button>
-                <Toolbar.Button type="button" className={styles.batchPrimary} onClick={() => paste()}>{actionLabel} aquí</Toolbar.Button>
+                <Toolbar.Button type="button" className={styles.batchPrimary} disabled={writeBlocked} onClick={() => paste()}>{actionLabel} aquí</Toolbar.Button>
               </>
             ) : (
               <>
                 <Toolbar.Button type="button" className={styles.batchClose} aria-label="Limpiar selección" onClick={clear}>×</Toolbar.Button>
                 <Toolbar.Button type="button" className={styles.batchButton} onClick={() => setTrayMode('copy')}>Copiar a…</Toolbar.Button>
                 <Toolbar.Button type="button" className={styles.batchButton} onClick={() => setTrayMode('move')}>Mover a…</Toolbar.Button>
-                <Toolbar.Button type="button" className={styles.batchPrimary} onClick={() => dispatch({ type: 'deleteSelected' })}>Eliminar</Toolbar.Button>
+                <Toolbar.Button type="button" className={styles.batchPrimary} disabled={writeBlocked} onClick={() => dispatch({ type: 'deleteSelected' })}>Eliminar</Toolbar.Button>
               </>
             )}
           </Toolbar.Root>
@@ -276,6 +278,7 @@ export function DiaryView({ state, dispatch }: ViewProps) {
           entry={editing}
           food={editingFood}
           dispatch={dispatch}
+          writeBlocked={writeBlocked}
           onClose={() => {
             setEditingId(null);
             requestAnimationFrame(() => document.getElementById(`edit-${editing.id}`)?.focus({ preventScroll: true }));
@@ -293,11 +296,12 @@ interface DiaryFoodRowProps {
   selected: boolean;
   selecting: boolean;
   editable: boolean;
+  diaryMacros: boolean;
   onEdit: () => void;
   onToggle: () => void;
 }
 
-function DiaryFoodRow({ entry, name, nutrition, selected, selecting, editable, onEdit, onToggle }: DiaryFoodRowProps) {
+function DiaryFoodRow({ entry, name, nutrition, selected, selecting, editable, diaryMacros, onEdit, onToggle }: DiaryFoodRowProps) {
   const press = usePressSelection(onToggle, selecting ? onToggle : editable ? onEdit : undefined);
 
   return (
@@ -324,7 +328,7 @@ function DiaryFoodRow({ entry, name, nutrition, selected, selecting, editable, o
         <span className={styles.rowBody}>
           <span className={styles.rowName}>{name}</span>
           <span className={`${ui.num} ${ui.eyebrow}`}>
-            {entry.portionLabel} · P {formatInt(nutrition.protein)} · C {formatInt(nutrition.carbs)} · G {formatInt(nutrition.fat)}
+            {entry.portionLabel}{diaryMacros && <> · P {formatInt(nutrition.protein)} · C {formatInt(nutrition.carbs)} · G {formatInt(nutrition.fat)}</>}
           </span>
         </span>
         <span className={`${ui.num} ${styles.rowKcal}`}>{formatInt(nutrition.kcal)}</span>
@@ -340,10 +344,11 @@ interface DiaryGroupHeaderProps {
   selected: boolean;
   onToggle: () => void;
   onPaste?: () => void;
+  writeBlocked?: boolean;
   actionLabel: string;
 }
 
-function DiaryGroupHeader({ time, totals, selecting, selected, onToggle, onPaste, actionLabel }: DiaryGroupHeaderProps) {
+function DiaryGroupHeader({ time, totals, selecting, selected, onToggle, onPaste, writeBlocked, actionLabel }: DiaryGroupHeaderProps) {
   const press = usePressSelection(onToggle, onToggle);
 
   return (
@@ -368,7 +373,7 @@ function DiaryGroupHeader({ time, totals, selecting, selected, onToggle, onPaste
         </dl>
       </div>
       {onPaste && (
-        <Button type="button" className={`${ui.button} ${styles.pasteAtHour}`} onClick={onPaste}>
+        <Button type="button" className={`${ui.button} ${styles.pasteAtHour}`} disabled={writeBlocked} onClick={onPaste}>
           {actionLabel} a las {time}
         </Button>
       )}

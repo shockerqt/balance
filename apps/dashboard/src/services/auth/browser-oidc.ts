@@ -214,8 +214,15 @@ export function refreshTokenBody(config: DashboardServiceConfig, refreshToken: s
 }
 
 export function sanitizedReturnTo(value: string): string {
-  if (!value.startsWith('/') || value.startsWith('//')) return '/';
-  return value;
+  if (!value.startsWith('/') || value.startsWith('//') || /[\\\r\n\t]/.test(value)) return '/';
+  const base = 'https://dashboard.invalid';
+  const destination = new URL(value, base);
+  const { pathname, hash, searchParams } = destination;
+  if (destination.origin !== base || pathname.startsWith('//')) return '/';
+
+  const design = pathname === '/v2' || pathname === '/v2/';
+  const style = design && searchParams.get('estilo') === 'balance' ? '?estilo=balance' : '';
+  return `${pathname}${style}${hash}`;
 }
 
 // Refresh revocation does not navigate or clear the provider's browser SSO session.

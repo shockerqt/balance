@@ -1,5 +1,6 @@
 import { Button } from '@base-ui/react/button';
 import type { ReactNode } from 'react';
+import type { RemotePersistenceState } from '../../../food-log/services/remote-food-log-repository.ts';
 import type { View } from '../../state/mock-store.ts';
 import { DiaryIcon, LibraryIcon, SettingsIcon, SummaryIcon } from '../icons/icons.tsx';
 import styles from './side-nav.module.css';
@@ -14,12 +15,32 @@ const ITEMS: { view: View; label: string; icon: ReactNode }[] = [
 interface SideNavProps {
   view: View;
   onNavigate: (view: View) => void;
+  sync?: RemotePersistenceState;
+  notice?: string | null;
 }
 
-export function SideNav({ view, onNavigate }: SideNavProps) {
+function syncLabel(sync: RemotePersistenceState): string {
+  const pending = sync.pending ? ` · ${sync.pending} ${sync.pending === 1 ? 'pendiente' : 'pendientes'}` : '';
+  switch (sync.phase) {
+    case 'synced': return 'Sincronizado';
+    case 'offline': return `Sin conexión${pending}`;
+    case 'error': return sync.partial ? `Datos incompletos${pending}` : `Error de sincronización${pending}`;
+    case 'connecting': return `Conectando…${pending}`;
+    case 'syncing': return `Sincronizando…${pending}`;
+  }
+}
+
+export function SideNav({ view, onNavigate, sync, notice }: SideNavProps) {
   return (
     <nav aria-label="Principal" className={styles.nav}>
-      <div className={styles.brand}>Balance <span className={styles.preview}>Vista previa · Datos de ejemplo</span></div>
+      <div className={styles.brand}>
+        Balance
+        {sync ? (
+          <span className={styles.preview} role="status" data-sync-phase={sync.phase} data-sync-pending={sync.pending}>
+            {syncLabel(sync)}
+          </span>
+        ) : <span className={styles.preview}>Vista previa · Datos de ejemplo</span>}
+      </div>
       <div className={styles.items}>
         {ITEMS.map((item) => (
           <Button
@@ -34,7 +55,7 @@ export function SideNav({ view, onNavigate }: SideNavProps) {
           </Button>
         ))}
       </div>
-
+      {notice && <p role="alert" className={styles.notice}>{notice}</p>}
     </nav>
   );
 }

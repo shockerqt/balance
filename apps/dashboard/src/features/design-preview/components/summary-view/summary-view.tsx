@@ -1,7 +1,9 @@
 import { Toggle } from '@base-ui/react/toggle';
 import { ToggleGroup } from '@base-ui/react/toggle-group';
 import { Button } from '@base-ui/react/button';
+import { Input } from '@base-ui/react/input';
 import { useState } from 'react';
+import { isValidWeightGrams } from '../../../../types/sync-documents.ts';
 import type { ViewProps } from '../../types.ts';
 import { dayMonth, shortDayMonth } from '../../state/dates.ts';
 import { formatDecimal, formatInt } from '../../state/format.ts';
@@ -19,34 +21,58 @@ function signed(value: number): string {
   return value < 0 ? `−${text}` : value > 0 ? `+${text}` : text;
 }
 
-function WeightStepper({ state, dispatch }: ViewProps) {
+function WeightStepper({ state, dispatch, writeBlocked }: ViewProps) {
   const saved = weightOn(state, state.todayId);
   const previous = latestWeightBefore(state, state.todayId);
-  const [kg, setKg] = useState(() => saved?.kg ?? previous?.kg ?? 75);
-  const step = (delta: number) => setKg((value) => Math.max(20, Math.round((value + delta) * 10) / 10));
+  const lastWeight = saved?.kg ?? previous?.kg;
+  const [draft, setDraft] = useState<{ value: string; revision: number; manual: boolean } | null>(null);
+  const text = draft?.value ?? (lastWeight === undefined ? '' : formatDecimal(lastWeight));
+  const kg = /^(?:\d+(?:[.,]\d)?|[.,]\d)$/.test(text.trim()) ? Number(text.replace(',', '.')) : NaN;
+  const valid = isValidWeightGrams(Math.round(kg * 1000));
+  const revision = draft?.revision ?? saved?.revision ?? 0;
+  const manual = draft?.manual ?? lastWeight === undefined;
+  const step = (delta: number) => {
+    if (valid) setDraft({ value: formatDecimal(Math.min(500, Math.max(1, kg + delta))), revision, manual });
+  };
+  const save = () => {
+    if (valid) dispatch({ type: 'setWeight', dateId: state.todayId, kg, expectedRevision: revision }, () => setDraft(null));
+  };
 
   return (
     <div className={`${ui.card} ${styles.stepper}`}>
       <h2 className={ui.panelTitle}>Peso de hoy</h2>
       <div className={styles.stepperRow}>
-        <Button type="button" aria-label="Restar 0,1 kg" className={styles.stepButton} onClick={() => step(-0.1)}>−</Button>
+        <Button type="button" aria-label="Restar 0,1 kg" className={styles.stepButton} disabled={writeBlocked || !valid} onClick={() => step(-0.1)}>−</Button>
         <div className={styles.stepperValue}>
-          <span className={`${ui.display} ${styles.bigNumber}`} aria-live="polite">{formatDecimal(kg)}</span>
+          {manual ? (
+            <Input
+              type="text"
+              aria-label="Peso de hoy (kg)"
+              className={`${ui.fieldInput} ${styles.weightInput}`}
+              inputMode="decimal"
+              value={text}
+              readOnly={writeBlocked}
+              onValueChange={(value) => setDraft({ value, revision, manual: true })}
+            />
+          ) : <span className={`${ui.display} ${styles.bigNumber}`} aria-live="polite">{text}</span>}
           <div className={ui.eyebrow}>kg</div>
         </div>
-        <Button type="button" aria-label="Sumar 0,1 kg" className={styles.stepButton} onClick={() => step(0.1)}>+</Button>
+        <Button type="button" aria-label="Sumar 0,1 kg" className={styles.stepButton} disabled={writeBlocked || !valid} onClick={() => step(0.1)}>+</Button>
       </div>
       <div className={`${ui.eyebrow} ${styles.center}`}>
         {saved ? `Guardado hoy ${formatDecimal(saved.kg)} kg` : previous ? `Último ${formatDecimal(previous.kg)} kg · ${shortDayMonth(previous.dateId)}` : 'Sin registros previos'}
       </div>
-      <Button type="button" className={ui.buttonPrimary} onClick={() => dispatch({ type: 'setWeight', dateId: state.todayId, kg })}>
+      <Button type="button" className={ui.buttonPrimary} disabled={writeBlocked || !valid} onClick={save}>
         Guardar peso
       </Button>
+      {draft && draft.revision !== (saved?.revision ?? 0) && (
+        <Button type="button" className={ui.button} onClick={() => setDraft(null)}>Usar el peso sincronizado</Button>
+      )}
     </div>
   );
 }
 
-export function SummaryView({ state, dispatch }: ViewProps) {
+export function SummaryView({ state, dispatch, writeBlocked }: ViewProps) {
   const [range, setRange] = useState<SummaryRange>(14);
   const summary = summarize(state, range);
   const { goals } = state;
@@ -104,7 +130,7 @@ export function SummaryView({ state, dispatch }: ViewProps) {
           <div key={stat.label} className={`${ui.card} ${styles.stat}`}>
             <div className={ui.label}><span aria-hidden="true" className={`${ui.dot} ${stat.dot}`} />{stat.label}</div>
             <div className={`${ui.display} ${styles.statValue}`}>{formatInt(stat.value)} <span className={styles.unit}>g</span></div>
-            <div className={ui.eyebrow}>{formatInt((stat.value / stat.goal) * 100)}% de la meta</div>
+            <div className={ui.eyebrow}>{stat.goal > 0 ? `${formatInt((stat.value / stat.goal) * 100)}% de la meta` : 'Sin meta'}</div>
           </div>
         ))}
       </div>
@@ -122,7 +148,7 @@ export function SummaryView({ state, dispatch }: ViewProps) {
         >
           <div aria-hidden="true" className={styles.goalLine} style={{ bottom: GOAL_PX + 24 }} />
           {summary.days.map((day, index) => {
-            const height = day.kcal ? Math.min(Math.round((day.kcal / goals.kcal) * GOAL_PX), PLOT_PX) : 8;
+            const height = day.kcal && goals.kcal > 0 ? Math.min(Math.round((day.kcal / goals.kcal) * GOAL_PX), PLOT_PX) : 8;
             const tone = !day.kcal ? styles.barEmpty : index === lastIndex ? styles.barToday : styles.barPast;
             return (
               <div key={day.dateId} className={styles.column}>
@@ -180,7 +206,7 @@ export function SummaryView({ state, dispatch }: ViewProps) {
               <div className={ui.eyebrow}>Sin registros de peso en este rango.</div>
             )}
           </div>
-          <WeightStepper state={state} dispatch={dispatch} />
+          <WeightStepper key={state.todayId} state={state} dispatch={dispatch} writeBlocked={writeBlocked} />
         </div>
       )}
     </main>
