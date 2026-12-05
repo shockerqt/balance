@@ -16,6 +16,27 @@
   gap: 20px;
 }
 
+.todayLink {
+  display: grid;
+  gap: 2px;
+  min-height: 44px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.headerDate {
+  font: 400 13px/1.4 var(--font-body);
+  text-decoration: underline;
+  text-decoration-color: var(--bal-line-strong);
+  text-underline-offset: 3px;
+}
+
+.todayLink:hover .headerDate { color: var(--bal-link); }
+
 .dateNav {
   display: flex;
   gap: 8px;
@@ -100,7 +121,7 @@
 .calorieTrack {
   height: 10px;
   border-radius: var(--radius-pill);
-  background: var(--bal-track);
+  background: var(--bal-meter-track, var(--bal-track));
   overflow: hidden;
 }
 
@@ -137,36 +158,30 @@
   white-space: nowrap;
 }
 
-.detailLink {
-  flex-basis: 100%;
-  text-align: left;
-}
-
-.detail {
-  flex-basis: 100%;
-  margin: -16px 0 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 8px 16px;
-  font-size: 13px;
-}
-
-.detail dt {
-  color: var(--bal-ink2);
-}
-
-.detail dd {
-  margin: 0;
-  font-weight: 500;
+.batchDock {
+  position: fixed;
+  z-index: 2;
+  inset-inline: max(12px, env(safe-area-inset-left, 0px)) max(12px, env(safe-area-inset-right, 0px));
+  bottom: var(--selection-toolbar-bottom);
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
 }
 
 .batchBar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  padding: 10px 12px 10px 20px;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  max-block-size: calc(100dvh - var(--selection-toolbar-bottom) - 12px);
+  overflow-y: auto;
+  pointer-events: auto;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--bal-ink2);
   border-radius: var(--radius-field);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 24%);
   background: var(--bal-ink);
   color: var(--bal-on-ink);
 }
@@ -174,6 +189,7 @@
 .batchCount {
   font-weight: 600;
   flex-grow: 1;
+  padding-inline: 4px;
 }
 
 .batchTarget {
@@ -181,10 +197,14 @@
   align-items: center;
   gap: 8px;
   font-size: 13px;
+  flex-wrap: wrap;
+  min-inline-size: 0;
 }
 
 .batchTarget input {
-  min-height: 36px;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-height: 44px;
   padding: 0 10px;
   border-radius: var(--radius-pill);
   border: 1px solid currentColor;
@@ -193,7 +213,7 @@
 }
 
 .batchButton {
-  min-height: 36px;
+  min-height: 44px;
   padding: 0 14px;
   border-radius: var(--radius-pill);
   border: 1px solid currentColor;
@@ -203,7 +223,7 @@
 }
 
 .batchPrimary {
-  min-height: 36px;
+  min-height: 44px;
   padding: 0 14px;
   border-radius: var(--radius-pill);
   border: 0;
@@ -227,9 +247,39 @@
 .groupHead {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
+  gap: 8px;
   padding: 14px 20px;
 }
+
+.groupNutrition,
+.groupMacros,
+.groupMacros div {
+  display: flex;
+  align-items: baseline;
+}
+
+.groupNutrition {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 12px;
+  margin-inline-start: auto;
+}
+
+.groupCalories {
+  color: var(--bal-ink);
+  font-weight: 600;
+}
+
+.groupMacros {
+  gap: 8px;
+  margin: 0;
+}
+
+.groupMacros div { gap: 3px; }
+.groupMacros dd { margin: 0; }
+.groupMacros abbr { text-decoration: none; }
 
 .groupTime {
   font-size: 16px;
@@ -239,21 +289,83 @@
 .row {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 12px 20px;
+  gap: 4px;
+  padding-inline: 8px 16px;
   border-top: 1px solid var(--bal-track);
+}
+
+.rowSelected {
+  background: var(--bal-track);
+}
+
+.checkboxTarget {
+  display: grid;
+  flex: 0 0 44px;
+  min-height: 44px;
+  place-items: center;
+  border: 0;
+  background: transparent;
   cursor: pointer;
 }
 
+.rowContent {
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  color: var(--bal-ink);
+  padding: 8px 4px;
+  cursor: pointer;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.rowContent:focus-visible {
+  outline-offset: -3px;
+}
+
+.rowContent:disabled {
+  cursor: default;
+}
+
+.rowContent:not(:disabled):hover .rowName {
+  text-decoration: underline;
+}
+
 .checkbox {
-  width: 18px;
-  height: 18px;
-  accent-color: var(--bal-ink);
+  width: 17px;
+  height: 17px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--bal-line-strong);
+  border-radius: 4px;
+  background: var(--bal-surface);
+}
+
+.checkboxTarget[data-checked] .checkbox {
+  border-color: var(--bal-ink);
+  background: var(--bal-ink);
+  color: var(--bal-on-ink);
+}
+
+.checkmark {
+  width: 5px;
+  height: 9px;
+  transform: translateY(-1px) rotate(45deg);
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
 }
 
 .rowBody {
   flex-grow: 1;
   min-width: 0;
+  display: grid;
 }
 
 .rowName {
@@ -264,4 +376,238 @@
 .rowKcal {
   font-size: 15px;
   font-weight: 600;
+}
+
+.main {
+  --gutter: clamp(16px, 3vw, 40px);
+  --register-width: clamp(300px, 28vw, 405px);
+  --selection-toolbar-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  position: relative;
+  display: block;
+}
+
+.diary { padding-right: calc(var(--register-width) + 28px); }
+
+.registerSlot {
+  position: absolute;
+  top: 32px;
+  right: var(--gutter);
+  width: var(--register-width);
+}
+
+.registerAction { display: none; }
+
+@media (max-width: 900px) {
+  .diary { padding: 0; gap: 16px; }
+  .registerSlot { display: none; position: static; width: auto; }
+  .registerOpen { display: block; }
+  .registerAction { display: block; min-height: 44px; }
+}
+
+@media (max-width: 520px) {
+  .main { padding-top: 22px; }
+  .totals { padding: 16px; gap: 16px; }
+  .macros { gap: 12px; }
+  .macroHead { flex-direction: column; }
+}
+
+/* Let the last meal scroll above the toolbar at any viewport or font size. */
+.withSelection {
+  padding-block-end: calc(var(--selection-toolbar-height, 0px) + var(--selection-toolbar-bottom) + 16px);
+}
+
+@media (max-width: 580px) {
+  .batchBar {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    inline-size: min(100%, 420px);
+    padding-inline: 8px;
+  }
+
+  .batchCount,
+  .batchTarget { grid-column: 1 / -1; }
+
+  .batchBar:has(> .batchClose) > .batchCount { grid-column: 1 / 3; }
+
+  .batchBar:has(> .batchTarget) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  .batchBar > .batchClose {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
+    inline-size: 44px;
+  }
+
+  .batchBar > button {
+    min-inline-size: 0;
+    padding-inline: 4px;
+    overflow-wrap: anywhere;
+  }
+}
+
+.batchClose {
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: inherit;
+  font-size: 22px;
+  cursor: pointer;
+}
+
+.batchBar > .batchClose { flex: 0 0 44px; }
+
+.pasteAtHour {
+  min-height: 36px;
+  margin-left: auto;
+  font-size: 13px;
+}
+
+.editBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: rgb(14 18 25 / 50%);
+}
+
+.editDialog {
+  position: fixed;
+  z-index: 11;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  overflow-y: auto;
+  width: min(440px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  border: 1px solid var(--bal-line);
+  border-radius: var(--radius-card);
+  background: var(--bal-surface);
+  color: var(--bal-ink);
+}
+
+
+
+.editForm {
+  display: grid;
+  gap: 16px;
+  padding: 22px;
+}
+
+.editHeader,
+.editActions {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.editFields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.editFields input { min-width: 0; }
+
+.editFood,
+.editTotals {
+  margin: 5px 0 0;
+  color: var(--bal-ink2);
+}
+
+.editTotals {
+  background: var(--bal-track);
+  border-radius: var(--radius-control);
+  padding: 10px 12px;
+  font-size: 13px;
+}
+
+.editActions { justify-content: flex-end; }
+
+@media (max-width: 580px) {
+  .editDialog {
+    width: 100%;
+    max-width: none;
+    inset: auto 0 0;
+    transform: none;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
+  }
+  .editForm { padding: 18px 16px; }
+  .editActions > button { flex: 1; padding-inline: 8px; }
+}
+
+.groupAction {
+  min-height: 32px;
+  margin-block: -6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.groupAction:hover { text-decoration: underline; }
+
+.unitTrigger {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  text-align: left;
+  color: var(--bal-ink);
+  cursor: pointer;
+}
+
+.unitPopup {
+  min-width: var(--anchor-width);
+  padding: 4px;
+  border: 1px solid var(--bal-line);
+  border-radius: var(--radius-control);
+  background: var(--bal-surface);
+  color: var(--bal-ink);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 20%);
+}
+
+.unitPositioner { z-index: 12; }
+
+.unitOption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.unitOption[data-highlighted] { background: var(--bal-track); }
+
+:global([data-balance-style="prototipo"]) .bigNumber {
+  font-weight: var(--bal-display-number-weight);
+  letter-spacing: -0.03em;
+}
+
+:global([data-balance-style="prototipo"]) .day { border-color: transparent; }
+
+:global([data-balance-style="prototipo"]) .dayActive {
+  background: var(--bal-primary);
+  color: var(--bal-on-primary);
+}
+
+:global([data-balance-style="prototipo"]) .group {
+  border: 0;
+  border-radius: 0;
+  background: var(--bal-ground);
+}
+
+:global([data-balance-style="prototipo"]) .row { border-color: var(--bal-line); }
+
+:global([data-balance-style="prototipo"]) :is(.editDialog, .unitPopup) {
+  background: var(--bal-ground);
 }

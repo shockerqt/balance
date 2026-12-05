@@ -158,3 +158,35 @@
 .center {
   text-align: center;
 }
+
+.barLabel { font-size: 11px; }
+.column:first-of-type .barLabel { justify-self: start; }
+
+@media (max-width: 520px) {
+  .main { padding-top: 22px; gap: 16px; }
+  .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .stat { min-width: 0; padding: 10px 8px; }
+  .stat:first-child { grid-column: 1 / -1; padding: 14px; }
+  .stat:not(:first-child) .statValue { font-size: 22px; line-height: 28px; }
+  .stat:not(:first-child) > :first-child { overflow-wrap: anywhere; font-size: 11px; }
+  .stat:not(:first-child) > :last-child { font-size: 11px; }
+  .chartCard { padding: 16px; }
+  .weightRow { gap: 12px; }
+}
+
+@media (max-width: 520px) {
+  .main header > [role='group'] { width: 100%; }
+  .main header > [role='group'] button { flex: 1; padding: 0 6px; white-space: nowrap; }
+}
+
+:global([data-balance-style="prototipo"]) :is(.bigNumber, .statValue) {
+  font-weight: var(--bal-display-number-weight);
+}
+
+:global([data-balance-style="prototipo"]) .weightChart polyline {
+  stroke: var(--bal-ink);
+}
+
+:global([data-balance-style="prototipo"]) .weightChart circle {
+  fill: var(--bal-ink);
+}

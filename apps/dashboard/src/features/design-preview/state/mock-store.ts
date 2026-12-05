@@ -38,6 +38,7 @@ export interface DiaryEntry {
   foodId: string;
   grams: number;
   portionLabel: string;
+  portion?: Portion;
 }
 
 export interface StagedItem {
@@ -84,6 +85,7 @@ export interface NewFood {
   carbs: number;
   fat: number;
   fiber: number;
+  portions?: Portion[];
 }
 
 export type DesignAction =
@@ -91,8 +93,10 @@ export type DesignAction =
   | { type: 'selectDate'; dateId: string }
   | { type: 'toggleEntry'; entryId: string }
   | { type: 'clearSelection' }
-  | { type: 'copySelected'; toDateId: string }
-  | { type: 'moveSelected'; toDateId: string }
+  | { type: 'toggleGroup'; dateId: string; entryIds: string[] }
+  | { type: 'editEntry'; entryId: string; grams: number; time: string; portionLabel: string; portion?: Portion }
+  | { type: 'copySelected'; toDateId: string; time?: string }
+  | { type: 'moveSelected'; toDateId: string; time?: string }
   | { type: 'deleteSelected' }
   | { type: 'toggleStaged'; foodId: string }
   | { type: 'adjustStaged'; foodId: string; grams: number; portionLabel: string }
@@ -125,16 +129,32 @@ export function defaultPortionLabel(food: Food, grams: number): string {
 export function designReducer(state: DesignState, action: DesignAction): DesignState {
   switch (action.type) {
     case 'shiftDate':
-      return { ...state, dateId: addDays(state.dateId, action.days), selection: [] };
+      return { ...state, dateId: addDays(state.dateId, action.days) };
     case 'selectDate':
-      return { ...state, dateId: action.dateId, selection: [] };
+      return { ...state, dateId: action.dateId };
     case 'toggleEntry': {
-      const selected = state.selection.includes(action.entryId);
+      const entry = state.entries.find((item) => item.id === action.entryId && item.dateId === state.dateId);
+      if (!entry) return state;
+      return designReducer(state, { type: 'toggleGroup', dateId: entry.dateId, entryIds: [entry.id] });
+    }
+    case 'toggleGroup': {
+      const selected = state.entries.filter((entry) => entry.dateId === action.dateId && state.selection.includes(entry.id));
+      const ids = new Set(selected.map((entry) => entry.id));
+      const remove = action.entryIds.every((id) => ids.has(id));
+      for (const id of action.entryIds) {
+        if (remove) ids.delete(id);
+        else ids.add(id);
+      }
+      return { ...state, selection: [...ids] };
+    }
+    case 'editEntry': {
+      if (!Number.isFinite(action.grams) || action.grams <= 0 || !/^([01]\d|2[0-3]):[0-5]\d$/.test(action.time)) return state;
+      const { entryId, grams, portion, portionLabel, time } = action;
       return {
         ...state,
-        selection: selected
-          ? state.selection.filter((id) => id !== action.entryId)
-          : [...state.selection, action.entryId],
+        entries: sortEntries(state.entries.map((entry) =>
+          entry.id === entryId ? { ...entry, grams, portion, portionLabel, time } : entry,
+        )),
       };
     }
     case 'clearSelection':
@@ -143,7 +163,7 @@ export function designReducer(state: DesignState, action: DesignAction): DesignS
       let nextId = state.nextId;
       const copies = state.entries
         .filter((entry) => state.selection.includes(entry.id))
-        .map((entry) => ({ ...entry, id: `e${nextId++}`, dateId: action.toDateId }));
+        .map((entry) => ({ ...entry, id: `e${nextId++}`, dateId: action.toDateId, time: action.time ?? entry.time }));
       return { ...state, entries: sortEntries([...state.entries, ...copies]), selection: [], nextId };
     }
     case 'moveSelected':
@@ -151,7 +171,7 @@ export function designReducer(state: DesignState, action: DesignAction): DesignS
         ...state,
         entries: sortEntries(
           state.entries.map((entry) =>
-            state.selection.includes(entry.id) ? { ...entry, dateId: action.toDateId } : entry,
+            state.selection.includes(entry.id) ? { ...entry, dateId: action.toDateId, time: action.time ?? entry.time } : entry,
           ),
         ),
         selection: [],
@@ -195,6 +215,9 @@ export function designReducer(state: DesignState, action: DesignAction): DesignS
         foodId: item.foodId,
         grams: item.grams,
         portionLabel: item.portionLabel,
+        portion: foodById(state, item.foodId)?.portions.find((portion) =>
+          portion.label === item.portionLabel && portion.grams === item.grams,
+        ),
       }));
       const stagedIds = new Set(state.staging.map((item) => item.foodId));
       return {
@@ -211,7 +234,7 @@ export function designReducer(state: DesignState, action: DesignAction): DesignS
     case 'createFood': {
       const name = action.food.name.trim();
       if (!name || !(action.food.baseGrams > 0)) return state;
-      const food: Food = { ...action.food, name, id: `f${state.nextId}`, portions: [], uses: 0, lastUsed: null };
+      const food: Food = { ...action.food, name, id: `f${state.nextId}`, portions: action.food.portions ?? [], uses: 0, lastUsed: null };
       const next = { ...state, foods: [...state.foods, food], nextId: state.nextId + 1 };
       return action.stage
         ? { ...next, staging: [...next.staging, { foodId: food.id, grams: food.baseGrams, portionLabel: food.baseLabel }] }
@@ -321,7 +344,7 @@ export function dayTotals(state: DesignState, dateId: string): Nutrition {
 
 export interface HourGroup {
   time: string;
-  kcal: number;
+  totals: Nutrition;
   entries: DiaryEntry[];
 }
 
@@ -330,11 +353,11 @@ export function groupsByHour(state: DesignState, dateId: string): HourGroup[] {
   for (const entry of sortEntries(state.entries.filter((candidate) => candidate.dateId === dateId))) {
     let group = groups.find((candidate) => candidate.time === entry.time);
     if (!group) {
-      group = { time: entry.time, kcal: 0, entries: [] };
+      group = { time: entry.time, totals: ZERO, entries: [] };
       groups.push(group);
     }
     group.entries.push(entry);
-    group.kcal += entryNutrition(state, entry).kcal;
+    group.totals = addNutrition(group.totals, entryNutrition(state, entry));
   }
   return groups;
 }

@@ -101,3 +101,34 @@
     display: none;
   }
 }
+
+.preview {
+  display: block;
+  width: fit-content;
+  margin-top: 7px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--bal-track);
+  color: var(--bal-ink2);
+  font: 500 12px/1.3 var(--font-body);
+}
+
+@media (max-width: 1040px) {
+  .nav { flex-basis: 100%; padding: 12px; border-right: 0; border-bottom: 1px solid var(--bal-line); }
+  .brand { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 4px 5px; font-size: 20px; }
+  .preview { margin-top: 0; }
+  .items { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .item { flex-direction: column; justify-content: center; gap: 2px; min-height: 44px; padding: 2px; font-size: 12px; text-align: center; }
+}
+
+@media (max-width: 360px) {
+  .item { overflow-wrap: anywhere; }
+}
+
+:global([data-balance-style="prototipo"]) .nav { background: var(--bal-ground); }
+:global([data-balance-style="prototipo"]) .brand { font-weight: 800; }
+:global([data-balance-style="prototipo"]) .item { border-radius: var(--radius-pill); }
+:global([data-balance-style="prototipo"]) .itemActive {
+  background: var(--bal-primary);
+  color: var(--bal-on-primary);
+}

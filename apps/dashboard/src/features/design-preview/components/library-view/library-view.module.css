@@ -2,34 +2,28 @@
   flex: 999 1 560px;
   min-width: 0;
   padding: 32px clamp(16px, 3vw, 40px);
-  display: flex;
-  flex-wrap: wrap;
-  gap: 32px;
-  align-items: flex-start;
 }
 
-.list {
-  flex: 2 1 560px;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
+.catalog {
+  max-width: 920px;
+  margin-inline: auto;
+  display: grid;
   gap: 20px;
 }
 
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+.catalogHeader {
+  align-items: center;
 }
 
-.actions button:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
+.count {
+  margin: 5px 0 0;
+  color: var(--bal-ink2);
+  font-size: 14px;
 }
 
 .create {
   min-height: 44px;
-  padding: 0 16px;
+  padding-inline: 14px;
 }
 
 .filters {
@@ -40,142 +34,388 @@
 }
 
 .search {
-  flex: 1 1 280px;
+  flex: 1 1 270px;
   background: var(--bal-surface);
 }
 
 .sorts {
-  display: flex;
-  gap: 8px;
+  max-width: 100%;
 }
 
-.tableWrap {
-  background: var(--bal-surface);
-  border: 1px solid var(--bal-line);
-  border-radius: var(--radius-field);
-  overflow-x: auto;
+.sorts > button {
+  min-width: 0;
+  min-height: 40px;
+  padding-inline: 12px;
+  font-size: 14px;
 }
 
-.table {
-  width: 100%;
-  border-collapse: collapse;
-  min-width: 560px;
-  font-size: 15px;
-}
-
-.table th {
-  padding: 14px 12px;
-  text-align: left;
-  font-size: 12px;
-  font-weight: 500;
+.status {
   color: var(--bal-ink2);
+  font-size: 14px;
 }
 
-.table td {
-  padding: 12px;
+.status:empty {
+  position: absolute;
 }
 
-.table th.right,
-.table td.right {
-  text-align: right;
+.foodList,
+.portions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.table th.first,
-.table td.first {
-  padding-left: 20px;
+.foodItem + .foodItem {
+  border-top: 1px solid var(--bal-line);
 }
 
-.table th.last,
-.table td.last {
-  padding-right: 20px;
-}
-
-.row {
-  border-top: 1px solid var(--bal-track);
+.foodRow {
+  width: 100%;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content minmax(6rem, max-content);
+  align-items: center;
+  gap: 3px 20px;
+  min-height: 65px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--bal-ink);
+  text-align: left;
   cursor: pointer;
 }
 
-.row:hover,
-.rowSelected {
-  background: var(--bal-track);
+.foodRow:is(:hover, :focus-visible) {
+  background: var(--bal-surface);
 }
 
-.name {
-  font-weight: 500;
+.identity {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
-.kcal {
-  font-weight: 600;
+.foodName {
+  font-size: 16px;
+  font-weight: 650;
 }
 
-.muted {
+.basePortion,
+.macros,
+.energy {
   color: var(--bal-ink2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.energy {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+  white-space: nowrap;
+}
+
+.energy strong {
+  color: var(--bal-ink);
+  font-size: 17px;
+}
+
+.macros {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+}
+
+.macros > span {
+  white-space: nowrap;
+}
+
+.macros abbr {
+  text-decoration: none;
+}
+
+.empty {
+  padding: 20px 12px;
+  color: var(--bal-ink2);
+}
+
+.backdrop {
+  position: fixed;
+  z-index: 10;
+  inset: 0;
+  background: rgb(14 18 25 / 42%);
 }
 
 .sheet {
-  flex: 1 1 340px;
-  min-width: 0;
+  position: fixed;
+  z-index: 11;
+  inset: 12px 12px 12px auto;
+  width: min(460px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  overflow: hidden;
+  border: 1px solid var(--bal-line);
+  border-radius: var(--radius-card);
+  background: var(--bal-ground);
+  color: var(--bal-ink);
+  box-shadow: 0 8px 36px rgb(14 18 25 / 17%);
 }
 
-.grid {
+.sheetHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 22px 22px 16px;
+  border-bottom: 1px solid var(--bal-line);
+}
+
+.sheetHeading {
+  min-width: 0;
+}
+
+.sheetTitle {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(22px, 4vw, 28px);
+  font-weight: var(--bal-page-title-weight, 700);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.sheetDescription {
+  margin: 5px 0 0;
+  color: var(--bal-ink2);
+  font-size: 14px;
+}
+
+.close,
+.portionRemove {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--bal-surface);
+  color: var(--bal-ink);
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.form,
+.sheetBody {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.form {
+  flex: 1 1 auto;
+}
+
+.sheetBody {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  gap: 20px;
+  padding: 18px 22px;
+}
+
+.identityFields,
+.section {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 
-.portions {
+.section {
+  padding-top: 16px;
+  border-top: 1px solid var(--bal-line);
+}
+
+.sectionHeader {
+  min-height: 32px;
   display: flex;
+  align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 4px 12px;
+}
+
+.sectionHeader h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.sectionHeader > span {
+  color: var(--bal-ink2);
+  font-size: 13px;
+}
+
+.nutrientGrid,
+.portionForm {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+
+.nutrientGrid > :first-child {
+  grid-column: 1 / -1;
+}
+
+.inputWithUnit {
+  position: relative;
+  min-width: 0;
+}
+
+.inputWithUnit input {
+  width: 100%;
+  padding-inline-end: 48px;
+}
+
+.inputWithUnit > span {
+  position: absolute;
+  inset-inline-end: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--bal-ink2);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.portions {
+  display: grid;
+  gap: 4px;
 }
 
 .portion {
-  display: inline-flex;
+  min-width: 0;
+  display: flex;
+  justify-content: space-between;
   align-items: center;
-  gap: 6px;
-  padding: 6px 6px 6px 12px;
-  border-radius: var(--radius-pill);
+  gap: 8px;
+  padding-inline-start: 12px;
+  border-radius: 12px;
   background: var(--bal-surface);
-  font-size: 13px;
+  font-size: 14px;
+}
+
+.portion small {
+  margin-inline-start: 4px;
+  color: var(--bal-ink2);
+  white-space: nowrap;
 }
 
 .portionRemove {
-  width: 22px;
-  height: 22px;
-  border: 0;
-  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--bal-ink2);
-  cursor: pointer;
 }
 
-.portionAdd {
-  padding: 6px 12px;
-  border-radius: var(--radius-pill);
-  border: 1px dashed var(--bal-line-strong);
-  background: transparent;
-  color: var(--bal-ink);
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.portionForm {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto auto;
-  gap: 8px;
-  align-items: center;
-}
-
-.portionForm input {
-  background: var(--bal-surface);
-}
-
-.confirm {
+.portionActions {
+  grid-column: 1 / -1;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.textButton,
+.dangerAction {
+  min-height: 40px;
+  border: 0;
+  padding: 0 4px;
+  background: transparent;
+  color: var(--bal-link);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.textButton:hover,
+.dangerAction:hover {
+  text-decoration: underline;
+}
+
+.textButton:disabled {
+  color: var(--bal-ink2);
+  cursor: default;
+}
+
+.dangerAction {
+  color: var(--bal-danger);
+  align-self: flex-start;
+}
+
+.deleteConfirm {
+  padding: 10px 12px;
+  border: 1px solid var(--bal-line);
+  border-radius: var(--radius-control);
+  font-size: 14px;
+}
+
+.deleteConfirm p {
+  margin: 5px 0;
+  color: var(--bal-ink2);
+}
+
+.deleteConfirm > button + button {
+  margin-inline-start: 10px;
+}
+
+.footer {
+  display: flex;
+  justify-content: flex-end;
   gap: 8px;
+  padding: 14px 22px calc(14px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--bal-line);
+  background: var(--bal-ground);
+}
+
+@media (max-width: 610px) {
+  .main {
+    padding-block-start: 22px;
+  }
+
+  .catalog {
+    gap: 15px;
+  }
+
+  .foodRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 8px;
+    padding-inline: 6px;
+  }
+
+  .energy {
+    grid-column: 2;
+  }
+
+  .macros {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .sheet {
+    inset: auto 0 0;
+    width: 100%;
+    max-height: min(92dvh, 820px);
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
+  }
+
+  .sheetHeader,
+  .sheetBody,
+  .footer {
+    padding-inline: 16px;
+  }
+
+  .footer > button {
+    min-width: 0;
+    flex: 1 1 0;
+    padding-inline: 8px;
+  }
 }

@@ -5,6 +5,7 @@ import { createMockState } from '../src/features/design-preview/state/mock-data.
 import {
   dayTotals,
   designReducer,
+  entryNutrition,
   groupsByHour,
   parseAppearance,
   resolveScheme,
@@ -26,6 +27,11 @@ test('mock state starts on today with grouped meals', () => {
   assert.equal(state.dateId, today);
   const groups = groupsByHour(state, today);
   assert.deepEqual(groups.map((group) => group.time), ['08:10', '13:30', '17:00']);
+  for (const group of groups) {
+    for (const key of ['kcal', 'protein', 'carbs', 'fat', 'fiber'] as const) {
+      assert.equal(group.totals[key], group.entries.reduce((sum, entry) => sum + entryNutrition(state, entry)[key], 0));
+    }
+  }
   assert.ok(dayTotals(state, today).kcal > 0);
 });
 
@@ -36,12 +42,30 @@ test('week strip is Monday-first', () => {
   assert.equal(week[6], '2026-12-06');
 });
 
-test('date navigation shifts and clears the selection', () => {
+test('date navigation carries selected IDs and restores them on return', () => {
   const start = createMockState(today);
   const entryId = groupsByHour(start, today)[0].entries[0].id;
   const state = run(start, { type: 'toggleEntry', entryId }, { type: 'shiftDate', days: -1 });
   assert.equal(state.dateId, addDays(today, -1));
-  assert.deepEqual(state.selection, []);
+  assert.deepEqual(state.selection, [entryId]);
+  const returned = run(state, { type: 'selectDate', dateId: today });
+  assert.deepEqual(returned.selection, [entryId]);
+  const copied = run(state, { type: 'copySelected', toDateId: state.dateId, time: '09:15' });
+  assert.ok(groupsByHour(copied, state.dateId).some((group) => group.time === '09:15'));
+  assert.deepEqual(copied.selection, []);
+});
+
+test('editing a diary entry keeps its identity and day and recalculates the logged totals', () => {
+  const start = createMockState(today);
+  const first = groupsByHour(start, today)[0].entries[0];
+  const edit = { type: 'editEntry', entryId: first.id, grams: 120, time: '09:15', portionLabel: '120 g' } as const;
+  const edited = designReducer(start, edit);
+  assert.equal(edited.entries.length, start.entries.length);
+  assert.equal(edited.entries.find((entry) => entry.id === first.id)?.dateId, today);
+  assert.equal(groupsByHour(edited, today).find((group) => group.time === '09:15')?.entries[0].grams, 120);
+  assert.ok(dayTotals(edited, today).kcal > dayTotals(start, today).kcal);
+  assert.equal(designReducer(start, { ...edit, grams: 0 }), start);
+  assert.equal(designReducer(start, { ...edit, time: '26:10' }), start);
 });
 
 test('batch copy, move and delete operate on selected entries', () => {

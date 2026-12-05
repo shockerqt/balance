@@ -14,10 +14,6 @@
   gap: 16px;
 }
 
-.tight {
-  gap: 12px;
-}
-
 .goals {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
@@ -45,16 +41,41 @@
   cursor: pointer;
 }
 
+.toggleRow p { margin: 0; }
+
 .rowTitle {
   display: block;
   font-weight: 500;
 }
 
-.checkbox {
-  width: 22px;
-  height: 22px;
-  accent-color: var(--bal-ink);
+.weightSwitch {
+  width: 44px;
+  height: 26px;
+  flex: 0 0 44px;
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  border: 1px solid var(--bal-line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--bal-track);
+  color: var(--bal-ink2);
+  cursor: pointer;
 }
+
+.weightSwitch[data-checked] {
+  background: var(--bal-ink);
+  border-color: var(--bal-ink);
+  color: var(--bal-on-ink);
+}
+
+.switchThumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.weightSwitch[data-checked] .switchThumb { margin-left: auto; }
 
 .split {
   display: flex;

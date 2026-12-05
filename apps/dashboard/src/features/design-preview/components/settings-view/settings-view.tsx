@@ -1,5 +1,11 @@
+import { Field } from '@base-ui/react/field';
+import { Switch } from '@base-ui/react/switch';
+import { Toggle } from '@base-ui/react/toggle';
+import { ToggleGroup } from '@base-ui/react/toggle-group';
+import { Input } from '@base-ui/react/input';
+import { Button } from '@base-ui/react/button';
 import { useState, type FormEvent } from 'react';
-import type { ViewProps } from '../../types.ts';
+import type { DesignStyle, ViewProps } from '../../types.ts';
 import type { Appearance, Goals } from '../../state/mock-store.ts';
 import ui from '../primitives/primitives.module.css';
 import styles from './settings-view.module.css';
@@ -17,7 +23,12 @@ const GOAL_FIELDS: { key: keyof Goals; label: string }[] = [
   { key: 'fat', label: 'Grasa (g)' },
 ];
 
-export function SettingsView({ state, dispatch }: ViewProps) {
+interface SettingsProps extends ViewProps {
+  designStyle: DesignStyle;
+  onDesignStyleChange: (style: DesignStyle) => void;
+}
+
+export function SettingsView({ state, dispatch, designStyle, onDesignStyleChange }: SettingsProps) {
   const [goals, setGoals] = useState<Goals>(state.goals);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -37,7 +48,7 @@ export function SettingsView({ state, dispatch }: ViewProps) {
           {GOAL_FIELDS.map((field) => (
             <label key={field.key} className={ui.field}>
               {field.label}
-              <input
+              <Input
                 className={ui.fieldInput}
                 inputMode="numeric"
                 value={goals[field.key] || ''}
@@ -50,49 +61,51 @@ export function SettingsView({ state, dispatch }: ViewProps) {
           ))}
         </div>
         <div className={styles.inline}>
-          <button type="submit" className={`${ui.buttonPrimary} ${styles.compact}`}>Guardar meta</button>
+          <Button type="submit" className={`${ui.buttonPrimary} ${styles.compact}`}>Guardar meta</Button>
           {notice && <span role="status" className={ui.eyebrow}>{notice}</span>}
         </div>
       </form>
 
       <section className={`${ui.card} ${styles.section}`}>
-        <h2 className={ui.sectionTitle}>Modo</h2>
-        <div role="group" aria-label="Modo de color" className={ui.segmented}>
+        <h2 className={ui.sectionTitle}>Apariencia</h2>
+        <ToggleGroup
+          aria-label="Estilo visual"
+          className={ui.segmented}
+          value={[designStyle]}
+          onValueChange={([next]) => {
+            if (next) onDesignStyleChange(next);
+          }}
+        >
+          <Toggle value="balance" className={ui.segment}>Balance</Toggle>
+          <Toggle value="prototipo" className={ui.segment}>Prototipo</Toggle>
+        </ToggleGroup>
+        <ToggleGroup
+          aria-label="Modo de color"
+          className={ui.segmented}
+          value={[state.appearance]}
+          onValueChange={([appearance]) => {
+            if (appearance) dispatch({ type: 'setAppearance', appearance });
+          }}
+        >
           {APPEARANCES.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              aria-pressed={state.appearance === option.value}
-              className={state.appearance === option.value ? `${ui.segment} ${ui.segmentActive}` : ui.segment}
-              onClick={() => dispatch({ type: 'setAppearance', appearance: option.value })}
-            >
+            <Toggle key={option.value} value={option.value} className={ui.segment}>
               {option.label}
-            </button>
+            </Toggle>
           ))}
-        </div>
-        <label className={styles.toggleRow}>
-          <span>
-            <span className={styles.rowTitle}>Seguimiento de peso</span>
-            <span className={ui.eyebrow}>Desactivarlo oculta la sección sin borrar el historial</span>
-          </span>
-          <input
-            type="checkbox"
-            className={styles.checkbox}
+        </ToggleGroup>
+        <Field.Root className={styles.toggleRow}>
+          <div>
+            <Field.Label className={styles.rowTitle}>Seguimiento de peso</Field.Label>
+            <Field.Description className={ui.eyebrow}>Desactivarlo oculta la sección sin borrar el historial</Field.Description>
+          </div>
+          <Switch.Root
+            className={styles.weightSwitch}
             checked={state.weightTracking}
-            onChange={(event) => dispatch({ type: 'setWeightTracking', enabled: event.target.checked })}
-          />
-        </label>
-      </section>
-
-      <section className={`${ui.card} ${styles.section} ${styles.tight}`}>
-        <h2 className={ui.sectionTitle}>Datos</h2>
-        <div className={styles.split}>
-          <span>
-            <span className={styles.rowTitle}>Importar desde MacroFactor</span>
-            <span className={ui.eyebrow}>Archivo .xlsx de exportación · disponible al conectar la sincronización</span>
-          </span>
-          <button type="button" className={`${ui.button} ${ui.buttonGhost}`} disabled>Seleccionar archivo</button>
-        </div>
+            onCheckedChange={(enabled) => dispatch({ type: 'setWeightTracking', enabled })}
+          >
+            <Switch.Thumb className={styles.switchThumb} />
+          </Switch.Root>
+        </Field.Root>
       </section>
 
       <section className={`${ui.card} ${styles.split}`}>
@@ -100,7 +113,7 @@ export function SettingsView({ state, dispatch }: ViewProps) {
           <span className={styles.rowTitle}>Sesión</span>
           <span className={ui.eyebrow}>Vista previa sin sesión · datos de ejemplo</span>
         </span>
-        <button type="button" className={`${ui.button} ${ui.buttonGhost} ${ui.buttonDanger}`} disabled>Cerrar sesión</button>
+        <Button type="button" className={`${ui.button} ${ui.buttonGhost} ${ui.buttonDanger}`} disabled>Cerrar sesión</Button>
       </section>
     </main>
   );
