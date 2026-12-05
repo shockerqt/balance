@@ -342,6 +342,11 @@ test('applies valid rows after an unreadable page and reports partial history on
     assert.equal(repository.getState().ready, true);
     assert.equal(repository.getState().phase, 'error');
     assert.match(repository.getState().error ?? '', /could not be read.*weightLogs/);
+    assert.equal(repository.isCollectionPartial('weightLogs'), true);
+    assert.equal(repository.isCollectionPartial('userPreferences'), false);
+
+    repository.pushUserPreferences([preferences]);
+    assert.ok(latest(socket, 'push', 'userPreferences'));
   } finally {
     repository.disconnect();
   }

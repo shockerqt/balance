@@ -203,6 +203,10 @@ export class RemoteFoodLogRepository {
     return this.state;
   }
 
+  isCollectionPartial(collection: SyncCollection): boolean {
+    return this.partialCollections.has(collection);
+  }
+
   connect(accessToken: string, accountKey?: string | number): void {
     const nextAccount = accountKey === undefined ? null : String(accountKey);
     const switchedAccount = this.accessToken !== null && this.accountKey !== nextAccount;
