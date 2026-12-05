@@ -1,52 +1,40 @@
-# Design preview (`VITE_DASHBOARD_UI=design`)
+# Balance web design preview
 
-BAL-111 replaces the dashboard UI design-first: a static implementation of the
-artboards in `docs/design/reference/web/` running on in-memory mock data.
+BAL-114 publishes the reviewed Balance web design at `/v2` and `/v2/` on
+the existing dashboard origin. The dashboard entry point loads the preview
+lazily for those exact paths. The terminal handles the root route and existing
+entry points, including the OIDC callback.
 
-## Gate
+## Local preview
 
-`src/main.tsx` renders `DesignApp` only when the build sets
-`VITE_DASHBOARD_UI=design`. Every other build (CI, `Deliver Balance Clients`,
-production) keeps the terminal app (`src/app.tsx`) unchanged. The preview is
-loaded with a lazy import, so default bundles tree-shake it away.
+From `apps/dashboard`, run `npm run dev` and open `/v2`. The
+`VITE_DASHBOARD_UI=design` flag also renders the preview on the root of a
+standalone design build.
 
-```bash
-VITE_DASHBOARD_UI=design npm run dev     # http://localhost:3000
-VITE_DASHBOARD_UI=design npm run build
-```
+## Features
 
-## Scope
+- Diario shows daily and hourly totals, with quantity editing and selection
+  actions in a bottom toolbar.
+- Registrar provides food search, time and portion controls, and a staged
+  list before adding to the diary.
+- Biblioteca provides a searchable catalogue and an editor for nutrition
+  values and saved portions.
+- Resumen shows calorie and weight trends. Configuración contains goals,
+  appearance, and the weight-tracking toggle.
 
-- Side navigation: Diario, Biblioteca, Resumen, Configuración (stacks as a tab
-  row under 820 px).
-- Diario: date navigation, week strip, calorie and macro meters, meals grouped
-  by hour, batch copy / move / delete.
-- Registrar panel: search (`/` focuses it), Ahora / Otra hora, staging list
-  with portion adjust, inline food creation, commit to the diary.
-- Biblioteca: search, Frecuentes / A–Z / Recientes, table, food sheet editing
-  values and saved portions, delete.
-- Resumen: 7/14/30/90-day ranges, averages, calorie bars with the goal line,
-  weight line chart and today's weight stepper.
-- Configuración: goals, appearance (Sistema / Claro / Oscuro, persisted in
-  `localStorage` key `balance.design.appearance`), weight tracking toggle.
-  Import MacroFactor and Cerrar sesión are shown but not wired.
+Prototipo is the default. Configuración also offers Balance, which can be
+opened directly with `/v2?estilo=balance`.
 
-## Not wired yet (BAL-112)
+## Example data and delivery
 
-Auth, `src/services/**`, meal-log sync and the remote repository are untouched.
-All data comes from `state/mock-data.ts` and resets on reload; only the
-appearance preference persists.
+The preview uses the in-memory dataset in `src/features/design-preview/state/`.
+Diary and catalogue changes reset on reload. Only the colour scheme preference
+is stored locally, under `balance.design.appearance`. The preview runs
+independently of account login, the API and meal-log synchronization.
+BAL-112 owns the later connection to real data. The preview scope excludes
+MacroFactor.
 
-## Structure
-
-```
-src/features/design-preview/
-  design-app.tsx            shell + view switch
-  hooks/use-design-store.ts useReducer + appearance persistence
-  state/mock-store.ts       pure reducer and selectors (tested)
-  state/mock-data.ts        deterministic sample data
-  state/dates.ts, format.ts es-CL date and number helpers
-  components/<view>/        one folder per view, CSS Modules
-```
-
-Reducer tests: `tests/design-mock-store.test.ts` (`npm test`).
+The existing Deliver Balance Clients workflow publishes the dashboard artifact.
+The dashboard browser E2E covers both the terminal and the isolated preview.
+See [Balance delivery](../../../docs/delivery.md) for release verification and
+rollback.

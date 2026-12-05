@@ -18,8 +18,91 @@ async function visibleText(text) {
   await page.getByText(text, { exact: true }).waitFor({ state: 'visible', timeout: 15_000 });
 }
 
+async function verifyDesignPreview() {
+  const previewContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const preview = await previewContext.newPage();
+  const unexpectedRequests = [];
+  const origin = new URL(baseUrl).origin;
+
+  try {
+    await preview.route('**/*', async (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (url.origin === 'https://fonts.googleapis.com' || url.origin === 'https://fonts.gstatic.com') {
+        return route.abort();
+      }
+
+      const isPreviewDocument = request.isNavigationRequest()
+        && (url.pathname === '/v2' || url.pathname === '/v2/');
+      const isStaticAsset = /^(?:\/releases\/[a-f0-9]+)?\/assets\/.+\.(?:js|css)$/.test(url.pathname)
+        && ['script', 'stylesheet'].includes(request.resourceType());
+      if (url.origin === origin && (isPreviewDocument || isStaticAsset)) {
+        return route.continue();
+      }
+
+      unexpectedRequests.push(`${request.method()} ${url.href}`);
+      return route.abort();
+    });
+    await preview.routeWebSocket('**/*', (socket) => {
+      unexpectedRequests.push(socket.url());
+      return socket.close();
+    });
+
+    for (const path of ['/v2', '/v2/']) {
+      await preview.goto(`${baseUrl}${path}`);
+      await preview.getByRole('heading', { name: 'Hoy' }).waitFor();
+      assert.equal(await preview.locator('#root [data-balance-style]').getAttribute('data-balance-style'), 'prototipo');
+    }
+    await preview.getByText('Vista previa · Datos de ejemplo', { exact: true }).waitFor();
+    await preview.screenshot({ path: join(artifactsDir, 'v2-diary.png'), fullPage: true });
+
+    const exampleMeal = preview.getByRole('button', { name: 'Editar Avena en hojuelas, 60 g' });
+    await exampleMeal.click();
+    const editor = preview.getByRole('dialog', { name: 'Editar registro' });
+    await editor.getByRole('textbox', { name: 'Cantidad (g)' }).fill('75');
+    await editor.getByRole('button', { name: 'Guardar cambios' }).click();
+    await preview.getByRole('button', { name: 'Editar Avena en hojuelas, 75 g' }).waitFor();
+
+    await preview.getByRole('checkbox', { name: 'Seleccionar Avena en hojuelas' }).click();
+    const selection = preview.getByRole('toolbar', { name: 'Acciones de selección' });
+    await selection.waitFor();
+    await selection.getByRole('button', { name: 'Limpiar selección' }).click();
+
+    await preview.getByRole('button', { name: 'Biblioteca' }).click();
+    const library = preview.getByRole('list', { name: 'Alimentos de la biblioteca' });
+    await library.getByRole('button', { name: 'Palta', exact: true }).click();
+    const foodSheet = preview.getByRole('dialog', { name: 'Palta' });
+    await foodSheet.getByText('Nutrición', { exact: true }).waitFor();
+    await preview.screenshot({ path: join(artifactsDir, 'v2-library.png'), fullPage: true });
+    await foodSheet.getByRole('button', { name: 'Cerrar ficha' }).click();
+
+    await preview.getByRole('button', { name: 'Configuración' }).click();
+    await preview.getByRole('group', { name: 'Estilo visual' }).getByRole('button', { name: 'Balance', exact: true }).click();
+    assert.equal(new URL(preview.url()).searchParams.get('estilo'), 'balance');
+    await preview.reload();
+    await exampleMeal.waitFor();
+    assert.equal(await preview.locator('#root [data-balance-style]').getAttribute('data-balance-style'), 'balance');
+    assert.equal(await preview.getByRole('button', { name: 'login' }).count(), 0);
+
+    const storage = await preview.evaluate(() => ({
+      local: Object.keys(window.localStorage),
+      session: Object.keys(window.sessionStorage),
+    }));
+    assert.deepEqual(storage, { local: ['balance.design.appearance'], session: [] });
+    assert.deepEqual(unexpectedRequests, []);
+  } catch (error) {
+    await preview.screenshot({ path: join(artifactsDir, 'v2-failure.png'), fullPage: true }).catch(() => undefined);
+    throw error;
+  } finally {
+    await previewContext.close();
+  }
+}
+
 try {
+  await verifyDesignPreview();
+
   await page.goto(`${baseUrl}/`);
+  assert.equal(await page.locator('[data-balance-style]').count(), 0);
   await page.getByRole('button', { name: 'login' }).click();
 
   await page.locator('#username').fill('e2e');

@@ -1,3 +1,4 @@
+import { Button } from '@base-ui/react/button';
 import type { ReactNode } from 'react';
 import type { View } from '../../state/mock-store.ts';
 import { DiaryIcon, LibraryIcon, SettingsIcon, SummaryIcon } from '../icons/icons.tsx';
@@ -18,10 +19,10 @@ interface SideNavProps {
 export function SideNav({ view, onNavigate }: SideNavProps) {
   return (
     <nav aria-label="Principal" className={styles.nav}>
-      <div className={styles.brand}>Balance</div>
+      <div className={styles.brand}>Balance <span className={styles.preview}>Vista previa · Datos de ejemplo</span></div>
       <div className={styles.items}>
         {ITEMS.map((item) => (
-          <button
+          <Button
             key={item.view}
             type="button"
             aria-current={item.view === view ? 'page' : undefined}
@@ -30,14 +31,10 @@ export function SideNav({ view, onNavigate }: SideNavProps) {
           >
             {item.icon}
             <span className={styles.itemLabel}>{item.label}</span>
-          </button>
+          </Button>
         ))}
       </div>
-      <div className={styles.spacer} />
-      <div className={styles.status}>
-        <span aria-hidden="true" className={styles.statusDot} />
-        Datos de ejemplo · sin sincronizar
-      </div>
+
     </nav>
   );
 }

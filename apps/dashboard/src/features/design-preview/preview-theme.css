@@ -1,0 +1,44 @@
+[data-balance-scheme] {
+  --bal-primary: var(--bal-ink);
+  --bal-on-primary: var(--bal-on-ink);
+}
+
+/* UDS-034 style B, applied to the Balance web layout. */
+[data-balance-style="prototipo"] {
+  --font-body: "Figtree", system-ui, sans-serif;
+  --font-display: var(--font-body);
+  --radius-card: 18px;
+  --radius-control: 16px;
+  --bal-card-edge: transparent;
+  --bal-meter-track: var(--bal-line);
+  --bal-page-title-size: 34px;
+  --bal-page-title-leading: 1.05;
+  --bal-page-title-weight: 800;
+  --bal-display-number-weight: 800;
+}
+
+[data-balance-style="prototipo"][data-balance-scheme="light"] {
+  --bal-ground: #FFFFFF;
+  --bal-surface: #F5F6F8;
+  --bal-ink: #16181D;
+  --bal-ink2: #6B7280;
+  --bal-primary: #000000;
+  --bal-on-primary: #FFFFFF;
+  --bal-line: #ECEEF1;
+  --bal-line-strong: #D5D8DF;
+  --bal-track: #F5F6F8;
+  --bal-focus: #5B6CFF;
+}
+
+[data-balance-style="prototipo"][data-balance-scheme="dark"] {
+  --bal-ground: #15171B;
+  --bal-surface: #1D2025;
+  --bal-ink: #F1F2F4;
+  --bal-ink2: #9AA1AC;
+  --bal-primary: #FFFFFF;
+  --bal-on-primary: #000000;
+  --bal-line: #25282E;
+  --bal-line-strong: #535861;
+  --bal-track: #1D2025;
+  --bal-focus: #5B6CFF;
+}

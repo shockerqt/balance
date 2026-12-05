@@ -1,9 +1,13 @@
-import { useState, type FormEvent } from 'react';
-import type { ViewProps } from '../../types.ts';
-import { shortDayMonth } from '../../state/dates.ts';
-import { formatAmount } from '../../state/format.ts';
-import { searchFoods, sortFoods, type Food, type LibrarySort, type NewFood } from '../../state/mock-store.ts';
+import { Button } from '@base-ui/react/button';
+import { Input } from '@base-ui/react/input';
+import { Toggle } from '@base-ui/react/toggle';
+import { ToggleGroup } from '@base-ui/react/toggle-group';
+import { useRef, useState } from 'react';
 import { SearchIcon } from '../icons/icons.tsx';
+import { FoodSheet } from './food-sheet.tsx';
+import { formatAmount } from '../../state/format.ts';
+import { searchFoods, sortFoods, type LibrarySort } from '../../state/mock-store.ts';
+import type { ViewProps } from '../../types.ts';
 import ui from '../primitives/primitives.module.css';
 import styles from './library-view.module.css';
 
@@ -13,268 +17,121 @@ const SORTS: { sort: LibrarySort; label: string }[] = [
   { sort: 'recent', label: 'Recientes' },
 ];
 
-type NumericKey = 'kcal' | 'protein' | 'carbs' | 'fat' | 'fiber';
-/** Numeric fields stay as text while editing so decimals like "3," can be typed. */
-type Draft = { name: string; baseLabel: string } & Record<NumericKey, string>;
-
-function toDraft(food: Food): Draft {
-  const text = (value: number) => String(value).replace('.', ',');
-  return {
-    name: food.name,
-    baseLabel: food.baseLabel,
-    kcal: text(food.kcal),
-    protein: text(food.protein),
-    carbs: text(food.carbs),
-    fat: text(food.fat),
-    fiber: text(food.fiber),
-  };
-}
-
-function parseNumber(text: string): number {
-  const value = Number(text.replace(',', '.'));
-  return Number.isFinite(value) && value >= 0 ? value : 0;
-}
-
-interface FoodSheetProps extends ViewProps {
-  food: Food;
-  onDeleted: () => void;
-}
-
-function FoodSheet({ state, dispatch, food, onDeleted }: FoodSheetProps) {
-  const [draft, setDraft] = useState<Draft>(() => toDraft(food));
-  const [portionLabel, setPortionLabel] = useState('');
-  const [portionGrams, setPortionGrams] = useState('');
-  const [addingPortion, setAddingPortion] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-
-  const save = (event: FormEvent) => {
-    event.preventDefault();
-    const patch: Partial<NewFood> = {
-      name: draft.name,
-      baseLabel: draft.baseLabel,
-      kcal: parseNumber(draft.kcal),
-      protein: parseNumber(draft.protein),
-      carbs: parseNumber(draft.carbs),
-      fat: parseNumber(draft.fat),
-      fiber: parseNumber(draft.fiber),
-    };
-    dispatch({ type: 'updateFood', foodId: food.id, patch });
-  };
-
-  const addPortion = () => {
-    const grams = parseNumber(portionGrams);
-    if (!portionLabel.trim() || !(grams > 0)) return;
-    dispatch({ type: 'addPortion', foodId: food.id, portion: { label: portionLabel, grams } });
-    setPortionLabel('');
-    setPortionGrams('');
-    setAddingPortion(false);
-  };
-
-  const numeric = (key: NumericKey, label: string, dot?: string) => (
-    <label className={ui.field}>
-      <span>
-        {dot && <span aria-hidden="true" className={`${ui.dot} ${dot}`} />}
-        {label}
-      </span>
-      <input
-        className={ui.fieldInput}
-        inputMode="decimal"
-        value={draft[key]}
-        onChange={(event) => setDraft({ ...draft, [key]: event.target.value })}
-      />
-    </label>
-  );
-
-  return (
-    <form aria-label="Ficha de alimento" className={`${ui.card} ${styles.sheet}`} onSubmit={save}>
-      <div className={ui.label}>Ficha de alimento</div>
-      <h2 className={ui.panelTitle}>{food.name}</h2>
-      <label className={ui.field}>
-        Nombre
-        <input className={ui.fieldInput} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
-      </label>
-      <div className={ui.eyebrow}>Los valores son por porción base</div>
-      <div className={styles.grid}>
-        <label className={ui.field}>
-          Porción base
-          <input className={ui.fieldInput} value={draft.baseLabel} onChange={(event) => setDraft({ ...draft, baseLabel: event.target.value })} />
-        </label>
-        {numeric('kcal', 'Calorías')}
-        {numeric('protein', 'Proteína (g)', ui.dotProtein)}
-        {numeric('carbs', 'Carbohidratos (g)', ui.dotCarbs)}
-        {numeric('fat', 'Grasa (g)', ui.dotFat)}
-        {numeric('fiber', 'Fibra (g)')}
-      </div>
-      <div className={ui.inset}>
-        <div className={ui.label}>Porciones guardadas</div>
-        <div className={styles.portions}>
-          {food.portions.map((portion) => (
-            <span key={portion.label} className={styles.portion}>
-              {portion.label} · {portion.grams} {food.unit}
-              <button
-                type="button"
-                aria-label={`Quitar porción ${portion.label}`}
-                className={styles.portionRemove}
-                onClick={() => dispatch({ type: 'removePortion', foodId: food.id, label: portion.label })}
-              >
-                ×
-              </button>
-            </span>
-          ))}
-          {!addingPortion && (
-            <button type="button" className={styles.portionAdd} onClick={() => setAddingPortion(true)}>+ Porción</button>
-          )}
-        </div>
-        {addingPortion && (
-          <div className={styles.portionForm}>
-            <input className={ui.fieldInput} aria-label="Nombre de la porción" placeholder="1 taza" value={portionLabel} onChange={(event) => setPortionLabel(event.target.value)} />
-            <input className={ui.fieldInput} aria-label={`Cantidad en ${food.unit}`} placeholder={food.unit} inputMode="decimal" value={portionGrams} onChange={(event) => setPortionGrams(event.target.value)} />
-            <button type="button" className={ui.chip} onClick={addPortion}>Guardar</button>
-            <button type="button" className={ui.chip} onClick={() => setAddingPortion(false)}>Cancelar</button>
-          </div>
-        )}
-      </div>
-      <div className={ui.eyebrow}>
-        Usado {food.uses} {food.uses === 1 ? 'vez' : 'veces'}
-        {food.lastUsed ? ` · último ${food.lastUsed === state.todayId ? 'hoy' : shortDayMonth(food.lastUsed)}` : ''}
-      </div>
-      <button type="submit" className={ui.buttonPrimary}>Guardar cambios</button>
-      {confirmDelete ? (
-        <div className={styles.confirm}>
-          <span className={ui.eyebrow}>¿Eliminar “{food.name}”? Las entradas del diario quedan sin alimento.</span>
-          <button type="button" className={`${ui.button} ${ui.buttonGhost}`} onClick={() => setConfirmDelete(false)}>Cancelar</button>
-          <button
-            type="button"
-            className={`${ui.button} ${ui.buttonGhost} ${ui.buttonDanger}`}
-            onClick={() => {
-              dispatch({ type: 'deleteFood', foodId: food.id });
-              onDeleted();
-            }}
-          >
-            Eliminar
-          </button>
-        </div>
-      ) : (
-        <button type="button" className={`${ui.button} ${ui.buttonGhost} ${ui.buttonDanger}`} onClick={() => setConfirmDelete(true)}>
-          Eliminar alimento
-        </button>
-      )}
-    </form>
-  );
-}
+type Editor = { kind: 'new' } | { kind: 'existing'; id: string };
 
 export function LibraryView({ state, dispatch }: ViewProps) {
+  const main = useRef<HTMLElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<LibrarySort>('frequent');
-  const [selectedId, setSelectedId] = useState<string | null>(() => sortFoods(state.foods, 'frequent')[0]?.id ?? null);
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const [notice, setNotice] = useState('');
   const foods = sortFoods(searchFoods(state.foods, query), sort);
-  const selected = state.foods.find((food) => food.id === selectedId) ?? null;
+  const selected = editor?.kind === 'existing' ? state.foods.find((food) => food.id === editor.id) : undefined;
 
-  const createFood = () => {
-    dispatch({
-      type: 'createFood',
-      stage: false,
-      food: { name: 'Nuevo alimento', baseLabel: '100 g', baseGrams: 100, unit: 'g', kcal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 },
+  const open = (next: Editor, trigger: HTMLElement) => {
+    opener.current = trigger;
+    setNotice('');
+    setEditor(next);
+  };
+
+  const close = () => {
+    setEditor(null);
+    requestAnimationFrame(() => {
+      const target = opener.current?.isConnected ? opener.current : search.current;
+      target?.focus({ preventScroll: true });
     });
-    setSelectedId(`f${state.nextId}`);
-    setQuery('');
   };
 
   return (
-    <main className={styles.main}>
-      <section aria-label="Alimentos" className={styles.list}>
-        <header className={ui.pageHeader}>
+    <main ref={main} className={styles.main}>
+      <section aria-label="Alimentos" className={styles.catalog}>
+        <header className={`${ui.pageHeader} ${styles.catalogHeader}`}>
           <div>
-            <div className={ui.eyebrow}>{state.foods.length} alimentos guardados</div>
             <h1 className={ui.pageTitle}>Biblioteca</h1>
+            <p className={styles.count}>{state.foods.length} {state.foods.length === 1 ? 'alimento guardado' : 'alimentos guardados'}</p>
           </div>
-          <div className={styles.actions}>
-            <button type="button" className={ui.button} disabled title="Disponible cuando se conecte la sincronización">
-              Importar MacroFactor
-            </button>
-            <button type="button" className={`${ui.buttonPrimary} ${styles.create}`} onClick={createFood}>+ Crear alimento</button>
-          </div>
+          <Button
+            type="button"
+            className={`${ui.buttonPrimary} ${styles.create}`}
+            onClick={(event) => open({ kind: 'new' }, event.currentTarget)}
+          >
+            <span aria-hidden="true">+</span> Crear alimento
+          </Button>
         </header>
 
         <div className={styles.filters}>
           <label className={`${ui.search} ${styles.search}`}>
             <SearchIcon />
-            <input
+            <Input
+              ref={search}
               type="search"
-              placeholder="Buscar en la biblioteca"
+              placeholder="Buscar alimentos"
               aria-label="Buscar en la biblioteca"
               className={ui.searchInput}
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onValueChange={(value) => { setQuery(value); setNotice(''); }}
             />
           </label>
-          <div className={styles.sorts} role="group" aria-label="Ordenar">
+          <ToggleGroup
+            className={`${ui.segmented} ${styles.sorts}`}
+            aria-label="Ordenar"
+            value={[sort]}
+            onValueChange={([next]) => { if (next) setSort(next); }}
+          >
             {SORTS.map((option) => (
-              <button
-                key={option.sort}
-                type="button"
-                aria-pressed={sort === option.sort}
-                className={sort === option.sort ? `${ui.chip} ${ui.chipActive}` : ui.chip}
-                onClick={() => setSort(option.sort)}
-              >
-                {option.label}
-              </button>
+              <Toggle key={option.sort} value={option.sort} className={ui.segment}>{option.label}</Toggle>
             ))}
-          </div>
+          </ToggleGroup>
         </div>
 
-        <div className={styles.tableWrap}>
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <th className={styles.first}>Alimento</th>
-                <th>Porción base</th>
-                <th className={styles.right}>kcal</th>
-                <th className={styles.right}>P</th>
-                <th className={styles.right}>C</th>
-                <th className={`${styles.right} ${styles.last}`}>G</th>
-              </tr>
-            </thead>
-            <tbody>
-              {foods.map((food) => (
-                <tr
-                  key={food.id}
-                  className={food.id === selectedId ? `${styles.row} ${styles.rowSelected}` : styles.row}
-                  aria-selected={food.id === selectedId}
-                  tabIndex={0}
-                  onClick={() => setSelectedId(food.id)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault();
-                      setSelectedId(food.id);
-                    }
-                  }}
+        <div className={styles.status} role="status">{notice}</div>
+
+        {foods.length ? (
+          <ul className={styles.foodList} aria-label="Alimentos de la biblioteca">
+            {foods.map((food) => (
+              <li key={food.id} className={styles.foodItem}>
+                <Button
+                  type="button"
+                  aria-label={food.name}
+                  aria-describedby={`library-nutrition-${food.id}`}
+                  aria-haspopup="dialog"
+                  className={styles.foodRow}
+                  onClick={(event) => open({ kind: 'existing', id: food.id }, event.currentTarget)}
                 >
-                  <td className={`${styles.first} ${styles.name}`}>{food.name}</td>
-                  <td className={styles.muted}>{food.baseLabel}</td>
-                  <td className={`${ui.num} ${styles.right} ${styles.kcal}`}>{formatAmount(food.kcal)}</td>
-                  <td className={`${ui.num} ${styles.right}`}>{formatAmount(food.protein)}</td>
-                  <td className={`${ui.num} ${styles.right}`}>{formatAmount(food.carbs)}</td>
-                  <td className={`${ui.num} ${styles.right} ${styles.last}`}>{formatAmount(food.fat)}</td>
-                </tr>
-              ))}
-              {foods.length === 0 && (
-                <tr>
-                  <td colSpan={6} className={`${styles.first} ${styles.muted}`}>Sin alimentos para “{query}”.</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+                  <span className={styles.identity}>
+                    <span className={styles.foodName}>{food.name}</span>
+                    <span className={styles.basePortion}>{food.baseLabel}</span>
+                  </span>
+                  <span className={styles.energy} id={`library-nutrition-${food.id}`}>
+                    <strong>{formatAmount(food.kcal)}</strong> kcal
+                  </span>
+                  <span className={styles.macros}>
+                    <span><abbr title="Proteína">P</abbr> {formatAmount(food.protein)} g</span>
+                    <span><abbr title="Carbohidratos">C</abbr> {formatAmount(food.carbs)} g</span>
+                    <span><abbr title="Grasa">G</abbr> {formatAmount(food.fat)} g</span>
+                  </span>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className={styles.empty}>
+            {query.trim() ? <>No hay alimentos que coincidan con «{query.trim()}».</> : 'Tu biblioteca está vacía.'}
+          </div>
+        )}
       </section>
 
-      {selected ? (
-        <FoodSheet key={selected.id} state={state} dispatch={dispatch} food={selected} onDeleted={() => setSelectedId(null)} />
-      ) : (
-        <aside aria-label="Ficha de alimento" className={`${ui.card} ${styles.sheet}`}>
-          <div className={ui.label}>Ficha de alimento</div>
-          <div className={ui.eyebrow}>Selecciona un alimento de la tabla para editarlo.</div>
-        </aside>
+      {editor && (editor.kind === 'new' || selected) && (
+        <FoodSheet
+          key={selected?.id ?? 'new'}
+          container={main}
+          food={selected}
+          dispatch={dispatch}
+          onClose={close}
+          onComplete={(message) => { setNotice(message); close(); }}
+        />
       )}
     </main>
   );

@@ -66,6 +66,9 @@ export function createMockState(todayId: string, appearance: Appearance = 'syste
       entries.push({
         id: `e${nextId++}`, dateId, time, foodId,
         grams: Math.round(grams * scale), portionLabel: scale === 1 ? portionLabel : `${Math.round(grams * scale)} g`,
+        portion: scale === 1 ? foods.find((food) => food.id === foodId)?.portions.find((candidate) =>
+          candidate.grams === grams && (portionLabel === candidate.label || portionLabel.startsWith(`${candidate.label} · `)),
+        ) : undefined,
       });
     });
   }

@@ -1,3 +1,19 @@
+html:has(.shell) {
+  scrollbar-gutter: stable;
+  scrollbar-color: var(--bal-line-strong) var(--bal-ground);
+  background: var(--bal-ground);
+}
+
+html:has(.shell),
+body:has(.shell),
+:global(#root):has(> .shell) {
+  min-inline-size: 0;
+}
+
+@supports not (scrollbar-gutter: stable) {
+  html:has(.shell) { overflow-y: scroll; }
+}
+
 .shell {
   min-height: 100vh;
   display: flex;
@@ -21,4 +37,9 @@
 .shell ::selection {
   background: var(--bal-track);
   color: var(--bal-ink);
+}
+
+/* Stacked navigation keeps its content height as the Diary grows. */
+@media (max-width: 1040px) {
+  .shell { align-content: flex-start; }
 }

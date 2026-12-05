@@ -1,3 +1,7 @@
+import { Toggle } from '@base-ui/react/toggle';
+import { ToggleGroup } from '@base-ui/react/toggle-group';
+import { Input } from '@base-ui/react/input';
+import { Button } from '@base-ui/react/button';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { ViewProps } from '../../types.ts';
 import { localTime } from '../../state/dates.ts';
@@ -50,6 +54,7 @@ export function LogPanel({ state, dispatch }: ViewProps) {
   const searchRef = useRef<HTMLInputElement>(null);
   const now = useClock();
   const time = state.logTime ?? now;
+  const customTime = pickingTime || state.logTime !== null;
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -76,7 +81,7 @@ export function LogPanel({ state, dispatch }: ViewProps) {
   const numberField = (key: DraftKey, label: string) => (
     <label className={ui.field}>
       {label}
-      <input
+      <Input
         className={ui.fieldInput}
         inputMode="decimal"
         value={draft[key]}
@@ -87,10 +92,20 @@ export function LogPanel({ state, dispatch }: ViewProps) {
 
   return (
     <aside aria-label="Registrar" className={`${ui.card} ${styles.panel}`}>
-      <h2 className={ui.panelTitle}>Registrar</h2>
+      <header className={styles.panelHeader}>
+        <h2 className={ui.panelTitle}>Registrar</h2>
+        <Button
+          type="button"
+          className={styles.createAction}
+          aria-expanded={creating}
+          onClick={() => setCreating((value) => !value)}
+        >
+          {creating ? 'Cancelar' : 'Crear alimento'}
+        </Button>
+      </header>
       <label className={ui.search}>
         <SearchIcon />
-        <input
+        <Input
           ref={searchRef}
           type="search"
           aria-label="Buscar alimento"
@@ -102,31 +117,36 @@ export function LogPanel({ state, dispatch }: ViewProps) {
         <kbd className={styles.kbd}>/</kbd>
       </label>
 
-      <div className={styles.chips}>
-        <button
-          type="button"
-          className={state.logTime === null ? `${ui.chip} ${ui.chipActive}` : ui.chip}
-          onClick={() => {
-            dispatch({ type: 'setLogTime', time: null });
-            setPickingTime(false);
+      <div className={styles.timeControl}>
+        <ToggleGroup
+          aria-label="Hora del registro"
+          className={`${ui.segmented} ${styles.timeOptions}`}
+          value={[customTime ? 'custom' : 'now']}
+          onValueChange={([choice]) => {
+            if (choice === 'now') {
+              dispatch({ type: 'setLogTime', time: null });
+              setPickingTime(false);
+            } else if (choice === 'custom') {
+              setPickingTime(true);
+            }
           }}
         >
-          Ahora · {now}
-        </button>
-        {pickingTime || state.logTime !== null ? (
-          <input
-            type="time"
-            aria-label="Otra hora"
-            className={`${ui.chip} ${state.logTime !== null ? ui.chipActive : ''}`}
-            value={state.logTime ?? now}
-            onChange={(event) => dispatch({ type: 'setLogTime', time: event.target.value || null })}
-          />
-        ) : (
-          <button type="button" className={ui.chip} onClick={() => setPickingTime(true)}>Otra hora</button>
+          <Toggle value="now" className={`${ui.segment} ${styles.timeOption}`}>
+            Ahora <span className={ui.num}>· {now}</span>
+          </Toggle>
+          <Toggle value="custom" className={`${ui.segment} ${styles.timeOption}`}>Otra hora</Toggle>
+        </ToggleGroup>
+        {customTime && (
+          <label className={styles.customTime}>
+            Hora
+            <Input
+              type="time"
+              value={state.logTime ?? now}
+              className={ui.fieldInput}
+              onChange={(event) => dispatch({ type: 'setLogTime', time: event.target.value || null })}
+            />
+          </label>
         )}
-        <button type="button" className={creating ? `${ui.chip} ${ui.chipActive}` : ui.chip} aria-expanded={creating} onClick={() => setCreating((value) => !value)}>
-          Crear alimento
-        </button>
       </div>
 
       {creating && (
@@ -134,7 +154,7 @@ export function LogPanel({ state, dispatch }: ViewProps) {
           <div className={ui.label}>Nuevo alimento · valores por porción base</div>
           <label className={ui.field}>
             Nombre
-            <input className={ui.fieldInput} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
+            <Input className={ui.fieldInput} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
           </label>
           <div className={styles.formGrid}>
             {numberField('baseGrams', 'Porción base (g)')}
@@ -143,9 +163,9 @@ export function LogPanel({ state, dispatch }: ViewProps) {
             {numberField('carbs', 'Carbohidratos (g)')}
             {numberField('fat', 'Grasa (g)')}
           </div>
-          <button type="submit" className={ui.buttonPrimary} disabled={!draft.name.trim() || !(toNumber(draft.baseGrams) > 0)}>
+          <Button type="submit" className={ui.buttonPrimary} disabled={!draft.name.trim() || !(toNumber(draft.baseGrams) > 0)}>
             Crear y agregar
-          </button>
+          </Button>
         </form>
       )}
 
@@ -164,15 +184,15 @@ export function LogPanel({ state, dispatch }: ViewProps) {
                   {food.uses > 15 ? ' · frecuente' : food.lastUsed === state.todayId ? ' · reciente' : ''}
                 </div>
               </div>
-              <button
+              <Button
                 type="button"
-                aria-label={staged ? 'Quitar de la lista' : 'Agregar'}
+                aria-label={staged ? `Quitar ${food.name} de la lista` : `Agregar ${food.name}`}
                 aria-pressed={staged}
-                className={staged ? `${styles.toggle} ${styles.toggleOn}` : styles.toggle}
+                className={styles.toggle}
                 onClick={() => dispatch({ type: 'toggleStaged', foodId: food.id })}
               >
                 {staged ? '✓' : '+'}
-              </button>
+              </Button>
             </div>
           );
         })}
@@ -188,24 +208,24 @@ export function LogPanel({ state, dispatch }: ViewProps) {
               <div key={item.foodId} className={styles.staged}>
                 <div className={styles.stagedHead}>
                   <span>{food.name} · {item.portionLabel}</span>
-                  <button type="button" className={ui.linkButton} aria-expanded={adjusting === item.foodId} onClick={() => setAdjusting(adjusting === item.foodId ? null : item.foodId)}>
+                  <Button type="button" className={ui.linkButton} aria-expanded={adjusting === item.foodId} onClick={() => setAdjusting(adjusting === item.foodId ? null : item.foodId)}>
                     {adjusting === item.foodId ? 'Listo' : 'Ajustar'}
-                  </button>
+                  </Button>
                 </div>
                 {adjusting === item.foodId && (
                   <div className={styles.adjust}>
                     {[...food.portions, { label: food.baseLabel, grams: food.baseGrams }].map((portion) => (
-                      <button
+                      <Button
                         key={portion.label}
                         type="button"
                         className={portion.grams === item.grams ? `${ui.chip} ${ui.chipActive}` : ui.chip}
                         onClick={() => dispatch({ type: 'adjustStaged', foodId: food.id, grams: portion.grams, portionLabel: portion.label })}
                       >
                         {portion.label}
-                      </button>
+                      </Button>
                     ))}
                     <label className={styles.grams}>
-                      <input
+                      <Input
                         className={ui.fieldInput}
                         inputMode="decimal"
                         aria-label={`Cantidad de ${food.name} en ${food.unit}`}
@@ -225,9 +245,9 @@ export function LogPanel({ state, dispatch }: ViewProps) {
         </div>
       )}
 
-      <button
+      <Button
         type="button"
-        className={ui.buttonPrimary}
+        className={`${ui.buttonPrimary} ${styles.commitButton}`}
         disabled={state.staging.length === 0}
         onClick={() => {
           dispatch({ type: 'commitStaging', nowTime: now });
@@ -235,8 +255,8 @@ export function LogPanel({ state, dispatch }: ViewProps) {
           setPickingTime(false);
         }}
       >
-        Agregar ({state.staging.length}) a las {time}
-      </button>
+        {state.staging.length ? `Agregar (${state.staging.length}) a las ${time}` : 'Registrar alimentos'}
+      </Button>
     </aside>
   );
 }

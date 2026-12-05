@@ -1,6 +1,9 @@
+import { Toggle } from '@base-ui/react/toggle';
+import { ToggleGroup } from '@base-ui/react/toggle-group';
+import { Button } from '@base-ui/react/button';
 import { useState } from 'react';
 import type { ViewProps } from '../../types.ts';
-import { dayMonth, dayNumber, shortDayMonth } from '../../state/dates.ts';
+import { dayMonth, shortDayMonth } from '../../state/dates.ts';
 import { formatDecimal, formatInt } from '../../state/format.ts';
 import { latestWeightBefore, summarize, weightOn, type SummaryRange } from '../../state/mock-store.ts';
 import ui from '../primitives/primitives.module.css';
@@ -26,19 +29,19 @@ function WeightStepper({ state, dispatch }: ViewProps) {
     <div className={`${ui.card} ${styles.stepper}`}>
       <h2 className={ui.panelTitle}>Peso de hoy</h2>
       <div className={styles.stepperRow}>
-        <button type="button" aria-label="Restar 0,1 kg" className={styles.stepButton} onClick={() => step(-0.1)}>−</button>
+        <Button type="button" aria-label="Restar 0,1 kg" className={styles.stepButton} onClick={() => step(-0.1)}>−</Button>
         <div className={styles.stepperValue}>
           <span className={`${ui.display} ${styles.bigNumber}`} aria-live="polite">{formatDecimal(kg)}</span>
           <div className={ui.eyebrow}>kg</div>
         </div>
-        <button type="button" aria-label="Sumar 0,1 kg" className={styles.stepButton} onClick={() => step(0.1)}>+</button>
+        <Button type="button" aria-label="Sumar 0,1 kg" className={styles.stepButton} onClick={() => step(0.1)}>+</Button>
       </div>
       <div className={`${ui.eyebrow} ${styles.center}`}>
         {saved ? `Guardado hoy ${formatDecimal(saved.kg)} kg` : previous ? `Último ${formatDecimal(previous.kg)} kg · ${shortDayMonth(previous.dateId)}` : 'Sin registros previos'}
       </div>
-      <button type="button" className={ui.buttonPrimary} onClick={() => dispatch({ type: 'setWeight', dateId: state.todayId, kg })}>
+      <Button type="button" className={ui.buttonPrimary} onClick={() => dispatch({ type: 'setWeight', dateId: state.todayId, kg })}>
         Guardar peso
-      </button>
+      </Button>
     </div>
   );
 }
@@ -48,7 +51,7 @@ export function SummaryView({ state, dispatch }: ViewProps) {
   const summary = summarize(state, range);
   const { goals } = state;
   const lastIndex = summary.days.length - 1;
-  const labelEvery = range <= 14 ? 1 : range === 30 ? 5 : 15;
+  const labelEvery = range <= 14 ? 4 : range === 30 ? 10 : 30;
 
   const stats = [
     { label: 'Proteína prom.', value: summary.average.protein, goal: goals.protein, dot: ui.dotProtein },
@@ -76,24 +79,24 @@ export function SummaryView({ state, dispatch }: ViewProps) {
           <div className={ui.eyebrow}>{dayMonth(summary.fromId)} – {dayMonth(summary.toId)}</div>
           <h1 className={ui.pageTitle}>Resumen</h1>
         </div>
-        <div role="group" aria-label="Rango" className={ui.segmented}>
+        <ToggleGroup
+          aria-label="Rango"
+          className={ui.segmented}
+          value={[String(range)]}
+          onValueChange={([value]) => {
+            const next = RANGES.find((option) => String(option) === value);
+            if (next) setRange(next);
+          }}
+        >
           {RANGES.map((option) => (
-            <button
-              key={option}
-              type="button"
-              aria-pressed={range === option}
-              className={range === option ? `${ui.segment} ${ui.segmentActive}` : ui.segment}
-              onClick={() => setRange(option)}
-            >
-              {option} días
-            </button>
+            <Toggle key={option} value={String(option)} className={ui.segment}>{option} días</Toggle>
           ))}
-        </div>
+        </ToggleGroup>
       </header>
 
       <div className={styles.stats}>
         <div className={`${ui.card} ${styles.stat}`}>
-          <div className={ui.label}>Promedio diario</div>
+          <div className={ui.label}>Promedio por día registrado</div>
           <div className={`${ui.display} ${styles.statValue}`}>{formatInt(summary.average.kcal)} <span className={styles.unit}>kcal</span></div>
           <div className={ui.eyebrow}>Meta {formatInt(goals.kcal)} · {summary.loggedDays} de {range} días registrados</div>
         </div>
@@ -115,7 +118,7 @@ export function SummaryView({ state, dispatch }: ViewProps) {
           role="img"
           aria-label={`Calorías diarias de los últimos ${range} días frente a la meta de ${goals.kcal}`}
           className={styles.chart}
-          style={{ gridTemplateColumns: `repeat(${range}, minmax(0, 1fr))`, gap: range > 30 ? 2 : range > 14 ? 4 : 8 }}
+          style={{ gridTemplateColumns: `repeat(${range}, minmax(0, 1fr))`, gap: range > 30 ? 1 : range > 14 ? 3 : 6 }}
         >
           <div aria-hidden="true" className={styles.goalLine} style={{ bottom: GOAL_PX + 24 }} />
           {summary.days.map((day, index) => {
@@ -124,10 +127,13 @@ export function SummaryView({ state, dispatch }: ViewProps) {
             return (
               <div key={day.dateId} className={styles.column}>
                 <div className={`${styles.bar} ${tone}`} style={{ height }} title={`${shortDayMonth(day.dateId)} · ${formatInt(day.kcal)} kcal`} />
-                <span className={styles.barLabel}>{(lastIndex - index) % labelEvery === 0 ? dayNumber(day.dateId) : ''}</span>
+                <span className={styles.barLabel}>{index > 0 && index < lastIndex && index % labelEvery === 0 ? shortDayMonth(day.dateId) : ''}</span>
               </div>
             );
           })}
+        </div>
+        <div className={styles.weightLegend}>
+          <span>{shortDayMonth(summary.fromId)}</span><span>{shortDayMonth(summary.toId)}</span>
         </div>
       </div>
 
@@ -137,7 +143,7 @@ export function SummaryView({ state, dispatch }: ViewProps) {
             <div className={styles.chartHead}>
               <h2 className={ui.sectionTitle}>Peso</h2>
               {first && last && (
-                <span className={`${ui.num} ${ui.eyebrow}`}>{signed(last.kg - first.kg)} kg en {range} días</span>
+                <span className={`${ui.num} ${ui.eyebrow}`}>{first.dateId === last.dateId ? '1 registro' : `${signed(last.kg - first.kg)} kg · ${shortDayMonth(first.dateId)}–${shortDayMonth(last.dateId)}`}</span>
               )}
             </div>
             {weights.length > 0 && first && last ? (
