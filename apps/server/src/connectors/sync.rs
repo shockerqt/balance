@@ -1406,6 +1406,8 @@ impl SyncDatasource {
             }
         }
 
+        // Older clients omit provenance. Preserve the value in the row being updated
+        // because a concurrent write may have changed it since the earlier read.
         let _res = sqlx::query(
             r#"
             INSERT INTO meal_templates
@@ -1415,8 +1417,8 @@ impl SyncDatasource {
             ON CONFLICT (id) DO UPDATE SET
                 name = EXCLUDED.name,
                 details = EXCLUDED.details,
-                source_provider = EXCLUDED.source_provider,
-                external_id = EXCLUDED.external_id,
+                source_provider = COALESCE(EXCLUDED.source_provider, meal_templates.source_provider),
+                external_id = COALESCE(EXCLUDED.external_id, meal_templates.external_id),
                 updated_at = EXCLUDED.updated_at,
                 deleted_at = EXCLUDED.deleted_at
             WHERE meal_templates.user_id = EXCLUDED.user_id

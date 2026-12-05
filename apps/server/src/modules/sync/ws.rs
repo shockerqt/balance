@@ -527,6 +527,7 @@ async fn handle_pull(
                         "id": r.id.to_string(),
                         "name": r.name,
                         "details": r.details,
+                        "provenance": provenance_json(r.source_provider, r.external_id),
                         "isOfficial": r.is_official,
                         "updatedAt": r.updated_at,
                         "_deleted": r.deleted_at.is_some(),
@@ -1236,7 +1237,7 @@ mod tests {
     use axum::{body::Body, http::Request};
     use tower::ServiceExt;
 
-    fn valid_template() -> Value {
+    pub(super) fn valid_template() -> Value {
         json!({
             "id": Uuid::new_v4(),
             "name": "Manzana",
@@ -1436,6 +1437,16 @@ mod application_tests {
             .unwrap()
             .unwrap()
     }
+    async fn response(socket: &mut ClientSocket, request_id: &str) -> Value {
+        for _ in 0..10 {
+            let value: Value =
+                serde_json::from_str(&next(socket).await.into_text().unwrap()).unwrap();
+            if value["requestId"] == request_id {
+                return value;
+            }
+        }
+        panic!("expected a bounded push/pull response");
+    }
     async fn authenticate(socket: &mut ClientSocket, jwt: &str) {
         socket
             .send(ClientMessage::Text(
@@ -1590,16 +1601,6 @@ mod application_tests {
             .map(|document| json!({"newDocumentState":document}))
             .collect();
 
-        async fn response(socket: &mut ClientSocket, request_id: &str) -> Value {
-            for _ in 0..10 {
-                let value: Value =
-                    serde_json::from_str(&next(socket).await.into_text().unwrap()).unwrap();
-                if value["requestId"] == request_id {
-                    return value;
-                }
-            }
-            panic!("expected a bounded push/pull response");
-        }
         for request_id in ["create", "retry-lost-ack"] {
             socket.send(ClientMessage::Text(json!({"event":"push","requestId":request_id,"collection":"mealLogs","rows":rows}).to_string().into())).await.unwrap();
             let result = response(&mut socket, request_id).await;
@@ -1677,6 +1678,205 @@ mod application_tests {
         assert_eq!(revision, 2000);
         assert_eq!(snapshot["nutritionPer100"]["calories"], 999.0);
         socket.close(None).await.unwrap();
+        task.abort();
+        crate::connectors::user::cleanup_identity_test_database(&db, &schema).await;
+    }
+
+    #[tokio::test]
+    async fn template_sync_preserves_personal_provenance_across_legacy_writes() {
+        let Some((db, schema)) = crate::connectors::user::isolated_identity_test_database().await
+        else {
+            return;
+        };
+        for subject in ["template-owner", "other-template-owner"] {
+            db.user
+                .provision_identity(
+                    "https://issuer.example.invalid",
+                    subject,
+                    &crate::connectors::user::NewUser {
+                        email: format!("{subject}@example.invalid"),
+                        name: None,
+                        family_name: None,
+                        given_name: None,
+                        picture: None,
+                    },
+                )
+                .await
+                .unwrap();
+        }
+        let official = super::tests::valid_template();
+        sqlx::query(
+            r#"
+            INSERT INTO meal_templates(id, is_official, name, details, updated_at)
+            VALUES ($1, TRUE, $2, $3, $4)
+            "#,
+        )
+        .bind(Uuid::parse_str(official["id"].as_str().unwrap()).unwrap())
+        .bind(official["name"].as_str().unwrap())
+        .bind(&official["details"])
+        .bind(official["updatedAt"].as_i64().unwrap())
+        .execute(&db.user.pool)
+        .await
+        .unwrap();
+
+        let db = Arc::new(db);
+        let app = application_sync_routes(
+            OidcConfig::test_cached_subject_config(),
+            WsAllowedOrigins::parse("https://balance-staging.shocker.cl").unwrap(),
+        )
+        .layer(Extension(db.clone()))
+        .layer(Extension(SyncHub::default()));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!(
+            "ws://{}/ws/sync/application",
+            listener.local_addr().unwrap()
+        );
+        let task = tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+        let mut owner = connect(&url).await;
+        let mut other = connect(&url).await;
+        let expiry = chrono::Utc::now().timestamp() + 60;
+        authenticate(&mut owner, &token("template-owner", expiry)).await;
+        authenticate(&mut other, &token("other-template-owner", expiry)).await;
+
+        async fn push(socket: &mut ClientSocket, document: &Value) -> Value {
+            socket
+                .send(ClientMessage::Text(
+                    json!({
+                        "event":"push", "requestId":"template-push", "collection":"mealTemplates",
+                        "rows":[{"newDocumentState":document}]
+                    })
+                    .to_string()
+                    .into(),
+                ))
+                .await
+                .unwrap();
+            response(socket, "template-push").await
+        }
+        async fn pull(socket: &mut ClientSocket) -> Vec<Value> {
+            socket
+                .send(ClientMessage::Text(
+                    json!({
+                        "event":"pull", "requestId":"template-pull", "collection":"mealTemplates",
+                        "checkpoint":null, "limit":50
+                    })
+                    .to_string()
+                    .into(),
+                ))
+                .await
+                .unwrap();
+            response(socket, "template-pull").await["documents"]
+                .as_array()
+                .unwrap()
+                .clone()
+        }
+        fn find<'a>(documents: &'a [Value], id: &Value) -> &'a Value {
+            documents.iter().find(|doc| &doc["id"] == id).unwrap()
+        }
+        fn assert_accepted(result: &Value) {
+            assert_eq!(result["event"], "push_response");
+            assert_eq!(result["conflicts"], json!([]));
+            assert_eq!(result["rejections"], json!([]));
+        }
+
+        let provenance = json!({"provider":"macrofactor", "externalId":"imported-personal"});
+        let mut imported = super::tests::valid_template();
+        imported["name"] = json!("Personal imported food");
+        imported["provenance"] = provenance.clone();
+        assert_accepted(&push(&mut owner, &imported).await);
+        let mut foreign = super::tests::valid_template();
+        foreign["name"] = json!("Other person's food");
+        foreign["provenance"] = json!({"provider":"macrofactor", "externalId":"foreign-personal"});
+        assert_accepted(&push(&mut other, &foreign).await);
+        let untagged = super::tests::valid_template();
+        assert_accepted(&push(&mut owner, &untagged).await);
+
+        let documents = pull(&mut owner).await;
+        assert_eq!(documents.len(), 3);
+        assert_eq!(
+            find(&documents, &imported["id"]).get("provenance"),
+            Some(&provenance)
+        );
+        assert_eq!(
+            find(&documents, &untagged["id"]).get("provenance"),
+            Some(&Value::Null)
+        );
+        let visible_official = find(&documents, &official["id"]);
+        assert_eq!(visible_official["isOfficial"], true);
+        assert_eq!(visible_official.get("provenance"), Some(&Value::Null));
+        assert!(documents.iter().all(|doc| doc["id"] != foreign["id"]));
+
+        let mut edit = imported.clone();
+        edit.as_object_mut().unwrap().remove("provenance");
+        let original_revision = imported["updatedAt"].as_i64().unwrap();
+        for (index, (name, deleted, explicit)) in [
+            ("Edited without provenance", false, None),
+            ("Deleted without provenance", true, None),
+            ("Deleted with null provenance", true, Some(Value::Null)),
+            (
+                "Restored with supplied provenance",
+                false,
+                Some(json!({"provider":"macrofactor", "externalId":"corrected-identity"})),
+            ),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            edit["name"] = json!(name);
+            edit["_deleted"] = json!(deleted);
+            edit["updatedAt"] = json!(original_revision + index as i64 + 1);
+            if let Some(ref explicit) = explicit {
+                edit["provenance"] = explicit.clone();
+            }
+            assert_accepted(&push(&mut owner, &edit).await);
+            let documents = pull(&mut owner).await;
+            let persisted = find(&documents, &imported["id"]);
+            assert_eq!(persisted["name"], name);
+            assert_eq!(persisted["_deleted"], deleted);
+            assert_eq!(persisted["updatedAt"], edit["updatedAt"]);
+            assert_eq!(
+                persisted.get("provenance"),
+                Some(
+                    explicit
+                        .as_ref()
+                        .filter(|value| !value.is_null())
+                        .unwrap_or(&provenance)
+                )
+            );
+        }
+
+        let mut spoofed_official = visible_official.clone();
+        spoofed_official["name"] = json!("Spoofed official");
+        spoofed_official["isOfficial"] = json!(false);
+        spoofed_official["updatedAt"] = json!(original_revision + 10);
+        spoofed_official["provenance"] = provenance.clone();
+        let official_result = push(&mut owner, &spoofed_official).await;
+        assert_eq!(official_result["conflicts"], json!([visible_official]));
+        assert_eq!(
+            find(&pull(&mut owner).await, &official["id"]),
+            visible_official
+        );
+
+        let mut spoofed_foreign = foreign.clone();
+        spoofed_foreign["name"] = json!("Spoofed foreign");
+        spoofed_foreign["updatedAt"] = json!(original_revision + 10);
+        spoofed_foreign["provenance"] = provenance;
+        let foreign_result = push(&mut owner, &spoofed_foreign).await;
+        assert_eq!(foreign_result["event"], "sync_error");
+        assert_eq!(foreign_result["error"]["code"], "conflict");
+        let other_documents = pull(&mut other).await;
+        let unchanged_foreign = find(&other_documents, &foreign["id"]);
+        assert_eq!(unchanged_foreign["name"], foreign["name"]);
+        assert_eq!(unchanged_foreign["provenance"], foreign["provenance"]);
+        assert!(
+            other_documents
+                .iter()
+                .all(|doc| doc["id"] != imported["id"])
+        );
+
+        owner.close(None).await.unwrap();
+        other.close(None).await.unwrap();
         task.abort();
         crate::connectors::user::cleanup_identity_test_database(&db, &schema).await;
     }
