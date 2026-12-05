@@ -162,10 +162,20 @@ function matchesWrite(sent: SyncDocument, current: SyncDocument): boolean {
       sent._deleted === current._deleted && sameWireValue(sent.entry, current.entry);
   }
   if ('isOfficial' in sent && 'isOfficial' in current) {
-    const normalize = ({ details, ...document }: MealTemplateDoc) => ({
-      ...document,
-      details: { ...details, chileanSeals: details.chileanSeals ?? [] },
-    });
+    const normalize = ({ details, ...document }: MealTemplateDoc) => {
+      const { extendedNutrition, ...nutritionPer100 } = details.nutritionPer100;
+      return {
+        ...document,
+        details: {
+          ...details,
+          chileanSeals: details.chileanSeals ?? [],
+          nutritionPer100: {
+            ...nutritionPer100,
+            ...(extendedNutrition && Object.keys(extendedNutrition).length ? { extendedNutrition } : {}),
+          },
+        },
+      };
+    };
     return sameWireValue(normalize(sent), normalize(current));
   }
   return sameWireValue({ ...sent, id: String(sent.id) }, { ...current, id: String(current.id) });

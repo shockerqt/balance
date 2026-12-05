@@ -456,7 +456,13 @@ test('accepts canonical template defaults on readback and detects a different va
   const { repository, history, open } = connectedSetup();
   try {
     const socket = await open('token', 45);
-    repository.pushMealTemplates([template]);
+    repository.pushMealTemplates([{
+      ...template,
+      details: {
+        ...template.details,
+        nutritionPer100: { ...template.details.nutritionPer100, extendedNutrition: {} },
+      },
+    }]);
     pushResponse(socket, latest(socket, 'push', 'mealTemplates'));
     await settle();
     pullResponse(socket, latest(socket, 'pull', 'mealTemplates'), [{
