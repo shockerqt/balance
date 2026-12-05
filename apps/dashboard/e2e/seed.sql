@@ -1,5 +1,7 @@
 INSERT INTO users (id, email, name, given_name, family_name)
-VALUES (9001, 'e2e@balance.test', 'E2E User', 'E2E', 'User')
+VALUES
+  (9001, 'e2e@balance.test', 'E2E User', 'E2E', 'User'),
+  (9002, 'second@balance.test', 'Second Fixture', 'Second', 'Fixture')
 ON CONFLICT (email) DO NOTHING;
 
 SELECT setval(
@@ -92,3 +94,43 @@ ON CONFLICT (id) DO UPDATE SET
   consumed_at = EXCLUDED.consumed_at,
   updated_at = EXCLUDED.updated_at,
   deleted_at = NULL;
+
+INSERT INTO meal_templates (id, user_id, name, details, updated_at, is_official, source_provider, external_id)
+VALUES
+  (
+    '10000000-0000-4000-8000-000000000002', NULL, 'E2E official beans',
+    '{"schemaVersion":2,"canonicalUnit":"g","nutritionPer100":{"calories":120,"protein":9,"carbs":20,"fat":1},"portions":[],"chileanSeals":[]}'::jsonb,
+    (extract(epoch FROM clock_timestamp()) * 1000)::bigint, true, NULL, NULL
+  ),
+  (
+    '10000000-0000-4000-8000-000000000003', 9001, 'E2E imported ingredient',
+    '{"schemaVersion":2,"canonicalUnit":"g","nutritionPer100":{"calories":85,"protein":4,"carbs":16,"fat":1},"portions":[],"chileanSeals":[]}'::jsonb,
+    (extract(epoch FROM clock_timestamp()) * 1000)::bigint, false, 'macrofactor', 'bal112-e2e-template'
+  ),
+  (
+    '10000000-0000-4000-8000-000000000004', 9002, 'Second private food',
+    '{"schemaVersion":2,"canonicalUnit":"g","nutritionPer100":{"calories":100,"protein":4,"carbs":20,"fat":1},"portions":[],"chileanSeals":[]}'::jsonb,
+    (extract(epoch FROM clock_timestamp()) * 1000)::bigint, false, NULL, NULL
+  )
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO meal_logs (
+  id, user_id, template_id, name_snapshot, nutrition_snapshot,
+  canonical_quantity, entry_snapshot, consumed_at, updated_at
+)
+SELECT
+  '20000000-0000-4000-8000-000000000033', user_id, NULL, 'E2E historic broth',
+  '{"schemaVersion":2,"canonicalUnit":"ml","nutritionPer100":{"calories":80,"protein":4,"carbs":8,"fat":3,"fiber":1}}'::jsonb,
+  150,
+  '{"enteredQuantity":1,"portionSnapshot":{"portionId":"cup","name":"taza","portionQuantity":1,"canonicalQuantity":150}}'::jsonb,
+  consumed_at + 120000, updated_at
+FROM meal_logs WHERE id = '20000000-0000-4000-8000-000000000001'
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO user_preferences (id, preferences, updated_at)
+VALUES (
+  9001,
+  '{"dailyCalorieTarget":2050,"diaryMacrosEnabled":true,"weightTrackingEnabled":true,"fixtureUnknown":{"keep":"yes"}}'::jsonb,
+  (extract(epoch FROM clock_timestamp()) * 1000)::bigint
+)
+ON CONFLICT (id) DO NOTHING;

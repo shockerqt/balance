@@ -43,3 +43,8 @@ body:has(.shell),
 @media (max-width: 1040px) {
   .shell { align-content: flex-start; }
 }
+
+.waiting {
+  flex: 1;
+  padding: clamp(20px, 4vw, 48px);
+}

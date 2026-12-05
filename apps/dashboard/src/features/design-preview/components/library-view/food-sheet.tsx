@@ -1,7 +1,7 @@
 import { Button } from '@base-ui/react/button';
 import { Dialog } from '@base-ui/react/dialog';
 import { Field } from '@base-ui/react/field';
-import { useState, type FormEvent, type RefObject } from 'react';
+import { useRef, useState, type FormEvent, type RefObject } from 'react';
 import type { Food, NewFood, Portion } from '../../state/mock-store.ts';
 import { formatAmount } from '../../state/format.ts';
 import type { ViewProps } from '../../types.ts';
@@ -41,11 +41,15 @@ interface Props {
   container: RefObject<HTMLElement | null>;
   food?: Food;
   dispatch: ViewProps['dispatch'];
+  writeBlocked?: boolean;
+  connected: boolean;
   onClose: () => void;
   onComplete: (message: string) => void;
 }
 
-export function FoodSheet({ container, food, dispatch, onClose, onComplete }: Props) {
+export function FoodSheet({ container, food: currentFood, dispatch, writeBlocked, connected, onClose, onComplete }: Props) {
+  const [food] = useState(currentFood);
+  const form = useRef<HTMLFormElement>(null);
   const [draft, setDraft] = useState(() => toDraft(food));
   const [portions, setPortions] = useState<Portion[]>(() => food?.portions ?? []);
   const [addingPortion, setAddingPortion] = useState(false);
@@ -53,12 +57,12 @@ export function FoodSheet({ container, food, dispatch, onClose, onComplete }: Pr
   const [portionAmount, setPortionAmount] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const unit = food?.unit ?? 'g';
+  const [unit, setUnit] = useState(food?.unit ?? 'g');
   const baseGrams = food?.baseGrams ?? 100;
   const amount = parseNumber(portionAmount);
   const portionName = portionLabel.trim();
   const canAddPortion = Boolean(portionName && amount && !portions.some((portion) => portion.label === portionName));
-  const canSave = !addingPortion && !confirmDelete && Boolean(draft.name.trim() && draft.baseLabel.trim())
+  const canSave = !food?.readOnly && !writeBlocked && !addingPortion && !confirmDelete && Boolean(draft.name.trim() && draft.baseLabel.trim())
     && NUTRIENTS.every(({ key }) => parseNumber(draft[key]) !== null);
 
   const save = (event: FormEvent) => {
@@ -66,7 +70,7 @@ export function FoodSheet({ container, food, dispatch, onClose, onComplete }: Pr
     if (!canSave) return;
     const values: NewFood = {
       name: draft.name.trim(),
-      baseLabel: draft.baseLabel.trim(),
+      baseLabel: connected ? `100 ${unit}` : draft.baseLabel.trim(),
       baseGrams,
       unit,
       kcal: parseNumber(draft.kcal) ?? 0,
@@ -77,9 +81,12 @@ export function FoodSheet({ container, food, dispatch, onClose, onComplete }: Pr
       portions,
     };
 
-    if (food) dispatch({ type: 'updateFood', foodId: food.id, patch: values });
-    else dispatch({ type: 'createFood', food: values, stage: false });
-    onComplete(food ? 'Cambios guardados.' : 'Alimento creado.');
+    const action = food
+      ? { type: 'updateFood' as const, foodId: food.id, patch: values, expectedRevision: food.revision }
+      : { type: 'createFood' as const, food: values, stage: false };
+    dispatch(action, () => {
+      if (form.current) onComplete(food ? 'Cambios guardados.' : 'Alimento creado.');
+    });
   };
 
   const closePortion = () => {
@@ -104,24 +111,39 @@ export function FoodSheet({ container, food, dispatch, onClose, onComplete }: Pr
               <Dialog.Title className={styles.sheetTitle}>{food?.name ?? 'Crear alimento'}</Dialog.Title>
               <Dialog.Description className={styles.sheetDescription}>
                 {food ? `${formatAmount(food.kcal)} kcal por ${food.baseLabel}` : 'Agrega un alimento a tu biblioteca.'}
+                {food?.readOnly === 'official' && ' · Catálogo oficial · Solo lectura'}
+                {food?.readOnly === 'unconfirmed' && ' · Solo lectura: faltan datos de origen para editarlo'}
               </Dialog.Description>
             </div>
             <Dialog.Close type="button" className={styles.close} aria-label="Cerrar ficha">×</Dialog.Close>
           </header>
 
-          <form className={styles.form} onSubmit={save}>
+          <form ref={form} className={styles.form} onSubmit={save}>
             <div className={styles.sheetBody}>
               <div className={styles.identityFields}>
                 <Field.Root className={ui.field}>
                   <Field.Label>Nombre</Field.Label>
-                  <Field.Control className={ui.fieldInput} value={draft.name} required
+                  <Field.Control className={ui.fieldInput} value={draft.name} maxLength={160} required readOnly={Boolean(food?.readOnly || writeBlocked)}
                     onValueChange={(name) => setDraft({ ...draft, name })} />
                 </Field.Root>
-                <Field.Root className={ui.field}>
-                  <Field.Label>Etiqueta de porción base</Field.Label>
-                  <Field.Control className={ui.fieldInput} value={draft.baseLabel} required
-                    onValueChange={(baseLabel) => setDraft({ ...draft, baseLabel })} />
-                </Field.Root>
+                {connected ? (
+                  !food && (
+                    <label className={ui.field}>
+                      Unidad base
+                      <select className={ui.fieldInput} value={unit} disabled={writeBlocked || portions.length > 0}
+                        onChange={(event) => setUnit(event.target.value === 'ml' ? 'ml' : 'g')}>
+                        <option value="g">Gramos</option>
+                        <option value="ml">Mililitros</option>
+                      </select>
+                    </label>
+                  )
+                ) : (
+                  <Field.Root className={ui.field}>
+                    <Field.Label>Etiqueta de porción base</Field.Label>
+                    <Field.Control className={ui.fieldInput} value={draft.baseLabel} required
+                      onValueChange={(baseLabel) => setDraft({ ...draft, baseLabel })} />
+                  </Field.Root>
+                )}
               </div>
 
               <section className={styles.section} aria-labelledby="library-nutrition-title">
@@ -137,7 +159,7 @@ export function FoodSheet({ container, food, dispatch, onClose, onComplete }: Pr
                         {nutrient.label}
                       </Field.Label>
                       <div className={styles.inputWithUnit}>
-                        <Field.Control className={ui.fieldInput} inputMode="decimal" value={draft[nutrient.key]}
+                        <Field.Control className={ui.fieldInput} inputMode="decimal" value={draft[nutrient.key]} readOnly={Boolean(food?.readOnly || writeBlocked)}
                           onValueChange={(value) => setDraft({ ...draft, [nutrient.key]: value })} />
                         <span aria-hidden="true">{nutrient.unit}</span>
                       </div>
@@ -149,21 +171,24 @@ export function FoodSheet({ container, food, dispatch, onClose, onComplete }: Pr
               <section className={styles.section} aria-labelledby="library-portions-title">
                 <header className={styles.sectionHeader}>
                   <h3 id="library-portions-title">Porciones guardadas</h3>
-                  {!addingPortion && (
-                    <Button type="button" className={styles.textButton} onClick={() => setAddingPortion(true)}>Añadir porción</Button>
+                  {!food?.readOnly && !addingPortion && (
+                    <Button type="button" className={styles.textButton} disabled={writeBlocked} onClick={() => setAddingPortion(true)}>Añadir porción</Button>
                   )}
                 </header>
                 {portions.length > 0 && (
                   <ul className={styles.portions}>
                     {portions.map((portion) => (
-                      <li key={portion.label} className={styles.portion}>
+                      <li key={portion.snapshot?.portionId ?? portion.label} className={styles.portion}>
                         <span>{portion.label} <small>{formatAmount(portion.grams)} {unit}</small></span>
-                        <Button
-                          type="button"
-                          aria-label={`Quitar porción ${portion.label}`}
-                          className={styles.portionRemove}
-                          onClick={() => setPortions(portions.filter((item) => item.label !== portion.label))}
-                        >×</Button>
+                        {!food?.readOnly && (
+                          <Button
+                            type="button"
+                            aria-label={`Quitar porción ${portion.label}`}
+                            className={styles.portionRemove}
+                            disabled={writeBlocked}
+                            onClick={() => setPortions(portions.filter((item) => item !== portion))}
+                          >×</Button>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -172,7 +197,7 @@ export function FoodSheet({ container, food, dispatch, onClose, onComplete }: Pr
                   <div className={styles.portionForm}>
                     <Field.Root className={ui.field}>
                       <Field.Label>Nombre de la porción</Field.Label>
-                      <Field.Control className={ui.fieldInput} placeholder="1 taza" value={portionLabel} onValueChange={setPortionLabel} />
+                      <Field.Control className={ui.fieldInput} placeholder="1 taza" maxLength={120} value={portionLabel} onValueChange={setPortionLabel} />
                     </Field.Root>
                     <Field.Root className={ui.field}>
                       <Field.Label>Cantidad ({unit})</Field.Label>
@@ -186,15 +211,16 @@ export function FoodSheet({ container, food, dispatch, onClose, onComplete }: Pr
                 )}
               </section>
 
-              {food && (
+              {food && !food.readOnly && (
                 confirmDelete ? (
                   <section className={styles.deleteConfirm} aria-label="Confirmar eliminación">
                     <strong>¿Eliminar este alimento?</strong>
-                    <p>Los registros del Diario quedan sin el alimento asociado.</p>
+                    <p>El Diario conserva los nombres y cantidades de los registros anteriores.</p>
                     <Button type="button" className={styles.textButton} onClick={() => setConfirmDelete(false)}>Conservar</Button>
-                    <Button type="button" className={styles.dangerAction} onClick={() => {
-                      dispatch({ type: 'deleteFood', foodId: food.id });
-                      onComplete('Alimento eliminado.');
+                    <Button type="button" className={styles.dangerAction} disabled={writeBlocked} onClick={() => {
+                      dispatch({ type: 'deleteFood', foodId: food.id, expectedRevision: food.revision }, () => {
+                        if (form.current) onComplete('Alimento eliminado.');
+                      });
                     }}>Eliminar</Button>
                   </section>
                 ) : (
@@ -203,8 +229,8 @@ export function FoodSheet({ container, food, dispatch, onClose, onComplete }: Pr
               )}
             </div>
             <footer className={styles.footer}>
-              <Dialog.Close type="button" className={ui.button}>Cancelar</Dialog.Close>
-              <Button type="submit" className={ui.buttonPrimary} disabled={!canSave}>{food ? 'Guardar cambios' : 'Crear alimento'}</Button>
+              <Dialog.Close type="button" className={ui.button}>{food?.readOnly ? 'Cerrar' : 'Cancelar'}</Dialog.Close>
+              {!food?.readOnly && <Button type="submit" className={ui.buttonPrimary} disabled={!canSave}>{food ? 'Guardar cambios' : 'Crear alimento'}</Button>}
             </footer>
           </form>
         </Dialog.Popup>

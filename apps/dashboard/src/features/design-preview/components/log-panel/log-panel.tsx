@@ -4,7 +4,7 @@ import { Input } from '@base-ui/react/input';
 import { Button } from '@base-ui/react/button';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { ViewProps } from '../../types.ts';
-import { localTime } from '../../state/dates.ts';
+import { timeInChile } from '../../../food-log/domain/time.ts';
 import { formatInt } from '../../state/format.ts';
 import { defaultPortionLabel, foodById, nutritionFor, searchFoods, sortFoods, type NewFood } from '../../state/mock-store.ts';
 import { SearchIcon } from '../icons/icons.tsx';
@@ -37,15 +37,15 @@ function toNewFood(draft: FoodDraft): NewFood {
 }
 
 function useClock(): string {
-  const [now, setNow] = useState(() => localTime(new Date()));
+  const [now, setNow] = useState(() => timeInChile(Date.now()));
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(localTime(new Date())), 30_000);
+    const timer = window.setInterval(() => setNow(timeInChile(Date.now())), 30_000);
     return () => window.clearInterval(timer);
   }, []);
   return now;
 }
 
-export function LogPanel({ state, dispatch }: ViewProps) {
+export function LogPanel({ state, dispatch, writeBlocked }: ViewProps) {
   const [query, setQuery] = useState('');
   const [pickingTime, setPickingTime] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -73,9 +73,10 @@ export function LogPanel({ state, dispatch }: ViewProps) {
   const submitFood = (event: FormEvent) => {
     event.preventDefault();
     if (!draft.name.trim()) return;
-    dispatch({ type: 'createFood', food: toNewFood(draft), stage: true });
-    setDraft(EMPTY_FOOD);
-    setCreating(false);
+    dispatch({ type: 'createFood', food: toNewFood(draft), stage: true }, () => {
+      setDraft(EMPTY_FOOD);
+      setCreating(false);
+    });
   };
 
   const numberField = (key: DraftKey, label: string) => (
@@ -84,6 +85,7 @@ export function LogPanel({ state, dispatch }: ViewProps) {
       <Input
         className={ui.fieldInput}
         inputMode="decimal"
+        readOnly={writeBlocked}
         value={draft[key]}
         onChange={(event) => setDraft({ ...draft, [key]: event.target.value })}
       />
@@ -98,6 +100,7 @@ export function LogPanel({ state, dispatch }: ViewProps) {
           type="button"
           className={styles.createAction}
           aria-expanded={creating}
+          disabled={writeBlocked}
           onClick={() => setCreating((value) => !value)}
         >
           {creating ? 'Cancelar' : 'Crear alimento'}
@@ -154,7 +157,7 @@ export function LogPanel({ state, dispatch }: ViewProps) {
           <div className={ui.label}>Nuevo alimento · valores por porción base</div>
           <label className={ui.field}>
             Nombre
-            <Input className={ui.fieldInput} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
+            <Input className={ui.fieldInput} value={draft.name} readOnly={writeBlocked} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
           </label>
           <div className={styles.formGrid}>
             {numberField('baseGrams', 'Porción base (g)')}
@@ -163,7 +166,7 @@ export function LogPanel({ state, dispatch }: ViewProps) {
             {numberField('carbs', 'Carbohidratos (g)')}
             {numberField('fat', 'Grasa (g)')}
           </div>
-          <Button type="submit" className={ui.buttonPrimary} disabled={!draft.name.trim() || !(toNumber(draft.baseGrams) > 0)}>
+          <Button type="submit" className={ui.buttonPrimary} disabled={writeBlocked || !draft.name.trim() || !(toNumber(draft.baseGrams) > 0)}>
             Crear y agregar
           </Button>
         </form>
@@ -203,7 +206,12 @@ export function LogPanel({ state, dispatch }: ViewProps) {
           <div className={ui.label}>Por agregar ({state.staging.length})</div>
           {state.staging.map((item) => {
             const food = foodById(state, item.foodId);
-            if (!food) return null;
+            if (!food) return (
+              <div key={item.foodId} className={styles.staged}>
+                <span>Alimento no disponible</span>
+                <Button type="button" className={ui.linkButton} onClick={() => dispatch({ type: 'toggleStaged', foodId: item.foodId })}>Quitar</Button>
+              </div>
+            );
             return (
               <div key={item.foodId} className={styles.staged}>
                 <div className={styles.stagedHead}>
@@ -216,10 +224,10 @@ export function LogPanel({ state, dispatch }: ViewProps) {
                   <div className={styles.adjust}>
                     {[...food.portions, { label: food.baseLabel, grams: food.baseGrams }].map((portion) => (
                       <Button
-                        key={portion.label}
+                        key={portion.snapshot?.portionId ?? portion.label}
                         type="button"
                         className={portion.grams === item.grams ? `${ui.chip} ${ui.chipActive}` : ui.chip}
-                        onClick={() => dispatch({ type: 'adjustStaged', foodId: food.id, grams: portion.grams, portionLabel: portion.label })}
+                        onClick={() => dispatch({ type: 'adjustStaged', foodId: food.id, grams: portion.grams, portionLabel: portion.label, portion: portion.snapshot ? portion : undefined })}
                       >
                         {portion.label}
                       </Button>
@@ -248,9 +256,9 @@ export function LogPanel({ state, dispatch }: ViewProps) {
       <Button
         type="button"
         className={`${ui.buttonPrimary} ${styles.commitButton}`}
-        disabled={state.staging.length === 0}
+        disabled={state.staging.length === 0 || writeBlocked}
         onClick={() => {
-          dispatch({ type: 'commitStaging', nowTime: now });
+          if (dispatch({ type: 'commitStaging', nowTime: now }) === false) return;
           setAdjusting(null);
           setPickingTime(false);
         }}

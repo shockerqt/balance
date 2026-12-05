@@ -2,6 +2,7 @@
  * In-memory store for the BAL-111 design preview. Pure reducer and selectors
  * only; nothing here talks to auth, services or sync (wired in BAL-112).
  */
+import type { PortionSnapshot } from '../../../types/meal-log.ts';
 import { addDays } from './dates.ts';
 
 export type Appearance = 'system' | 'light' | 'dark';
@@ -12,6 +13,7 @@ export type SummaryRange = 7 | 14 | 30 | 90;
 export interface Portion {
   label: string;
   grams: number;
+  snapshot?: PortionSnapshot;
 }
 
 /** Nutrition values are per `baseGrams` of the food. */
@@ -29,6 +31,8 @@ export interface Food {
   portions: Portion[];
   uses: number;
   lastUsed: string | null;
+  readOnly?: 'official' | 'unconfirmed';
+  revision?: number;
 }
 
 export interface DiaryEntry {
@@ -39,12 +43,17 @@ export interface DiaryEntry {
   grams: number;
   portionLabel: string;
   portion?: Portion;
+  enteredQuantity?: number;
+  consumedAt?: number;
+  revision?: number;
+  historicalFood?: Food;
 }
 
 export interface StagedItem {
   foodId: string;
   grams: number;
   portionLabel: string;
+  portion?: Portion;
 }
 
 export interface Goals {
@@ -58,6 +67,7 @@ export interface Goals {
 export interface WeightEntry {
   dateId: string;
   kg: number;
+  revision?: number;
 }
 
 export interface DesignState {
@@ -72,6 +82,7 @@ export interface DesignState {
   weights: WeightEntry[];
   appearance: Appearance;
   weightTracking: boolean;
+  diaryMacros?: boolean;
   nextId: number;
 }
 
@@ -94,30 +105,33 @@ export type DesignAction =
   | { type: 'toggleEntry'; entryId: string }
   | { type: 'clearSelection' }
   | { type: 'toggleGroup'; dateId: string; entryIds: string[] }
-  | { type: 'editEntry'; entryId: string; grams: number; time: string; portionLabel: string; portion?: Portion }
+  | { type: 'editEntry'; entryId: string; grams: number; time: string; portionLabel: string; portion?: Portion; expectedRevision?: number }
   | { type: 'copySelected'; toDateId: string; time?: string }
   | { type: 'moveSelected'; toDateId: string; time?: string }
   | { type: 'deleteSelected' }
   | { type: 'toggleStaged'; foodId: string }
-  | { type: 'adjustStaged'; foodId: string; grams: number; portionLabel: string }
+  | { type: 'adjustStaged'; foodId: string; grams: number; portionLabel: string; portion?: Portion }
   | { type: 'setLogTime'; time: string | null }
   | { type: 'commitStaging'; nowTime: string }
   | { type: 'createFood'; food: NewFood; stage: boolean }
-  | { type: 'updateFood'; foodId: string; patch: Partial<NewFood> }
-  | { type: 'deleteFood'; foodId: string }
-  | { type: 'addPortion'; foodId: string; portion: Portion }
-  | { type: 'removePortion'; foodId: string; label: string }
+  | { type: 'updateFood'; foodId: string; patch: Partial<NewFood>; expectedRevision?: number }
+  | { type: 'deleteFood'; foodId: string; expectedRevision?: number }
+  | { type: 'addPortion'; foodId: string; portion: Portion; expectedRevision?: number }
+  | { type: 'removePortion'; foodId: string; label: string; expectedRevision?: number }
   | { type: 'setGoals'; goals: Goals }
   | { type: 'setAppearance'; appearance: Appearance }
   | { type: 'setWeightTracking'; enabled: boolean }
-  | { type: 'setWeight'; dateId: string; kg: number };
+  | { type: 'setDiaryMacros'; enabled: boolean }
+  | { type: 'setWeight'; dateId: string; kg: number; expectedRevision?: number };
 
 function round1(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
 function sortEntries(entries: DiaryEntry[]): DiaryEntry[] {
-  return [...entries].sort((a, b) => a.dateId.localeCompare(b.dateId) || a.time.localeCompare(b.time));
+  return [...entries].sort((a, b) => a.consumedAt !== undefined && b.consumedAt !== undefined
+    ? a.consumedAt - b.consumedAt
+    : a.dateId.localeCompare(b.dateId) || a.time.localeCompare(b.time));
 }
 
 export function defaultPortionLabel(food: Food, grams: number): string {
@@ -188,10 +202,10 @@ export function designReducer(state: DesignState, action: DesignAction): DesignS
       }
       const food = state.foods.find((candidate) => candidate.id === action.foodId);
       if (!food) return state;
-      const portion = food.portions[0] ?? { label: food.baseLabel, grams: food.baseGrams };
+      const portion = food.portions[0];
       return {
         ...state,
-        staging: [...state.staging, { foodId: food.id, grams: portion.grams, portionLabel: portion.label }],
+        staging: [...state.staging, { foodId: food.id, grams: portion?.grams ?? food.baseGrams, portionLabel: portion?.label ?? food.baseLabel, ...(portion ? { portion } : {}) }],
       };
     }
     case 'adjustStaged':
@@ -199,7 +213,7 @@ export function designReducer(state: DesignState, action: DesignAction): DesignS
       return {
         ...state,
         staging: state.staging.map((item) =>
-          item.foodId === action.foodId ? { ...item, grams: action.grams, portionLabel: action.portionLabel } : item,
+          item.foodId === action.foodId ? { ...item, grams: action.grams, portionLabel: action.portionLabel, portion: action.portion } : item,
         ),
       };
     case 'setLogTime':
@@ -280,6 +294,8 @@ export function designReducer(state: DesignState, action: DesignAction): DesignS
       return { ...state, goals: { ...action.goals } };
     case 'setAppearance':
       return { ...state, appearance: action.appearance };
+    case 'setDiaryMacros':
+      return { ...state, diaryMacros: action.enabled };
     case 'setWeightTracking':
       return { ...state, weightTracking: action.enabled };
     case 'setWeight': {
@@ -332,7 +348,7 @@ export function foodById(state: DesignState, foodId: string): Food | undefined {
 }
 
 export function entryNutrition(state: DesignState, entry: DiaryEntry): Nutrition {
-  const food = foodById(state, entry.foodId);
+  const food = entry.historicalFood ?? foodById(state, entry.foodId);
   return food ? nutritionFor(food, entry.grams) : ZERO;
 }
 
@@ -343,6 +359,7 @@ export function dayTotals(state: DesignState, dateId: string): Nutrition {
 }
 
 export interface HourGroup {
+  id: string;
   time: string;
   totals: Nutrition;
   entries: DiaryEntry[];
@@ -351,9 +368,10 @@ export interface HourGroup {
 export function groupsByHour(state: DesignState, dateId: string): HourGroup[] {
   const groups: HourGroup[] = [];
   for (const entry of sortEntries(state.entries.filter((candidate) => candidate.dateId === dateId))) {
-    let group = groups.find((candidate) => candidate.time === entry.time);
-    if (!group) {
-      group = { time: entry.time, totals: ZERO, entries: [] };
+    const id = entry.consumedAt === undefined ? entry.time : String(Math.floor(entry.consumedAt / 60_000));
+    let group = groups.at(-1);
+    if (group?.id !== id) {
+      group = { id, time: entry.time, totals: ZERO, entries: [] };
       groups.push(group);
     }
     group.entries.push(entry);
@@ -404,11 +422,12 @@ export function summarize(state: DesignState, range: SummaryRange): Summary {
   const days: SummaryDay[] = [];
   let total = ZERO;
   let loggedDays = 0;
+  const loggedDates = datesWithEntries(state);
   for (let index = 0; index < range; index += 1) {
     const dateId = addDays(fromId, index);
     const totals = dayTotals(state, dateId);
     days.push({ dateId, kcal: totals.kcal });
-    if (totals.kcal > 0) {
+    if (loggedDates.has(dateId)) {
       loggedDays += 1;
       total = addNutrition(total, totals);
     }

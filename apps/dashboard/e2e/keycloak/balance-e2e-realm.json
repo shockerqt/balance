@@ -13,11 +13,22 @@
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
       "redirectUris": [
-        "http://127.0.0.1:4173/*"
+        "http://127.0.0.1:4173/"
       ],
       "webOrigins": [
         "http://127.0.0.1:4173"
       ],
+      "protocol": "openid-connect",
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      }
+    },
+    {
+      "clientId": "balance-sync-peer-e2e",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
       "protocol": "openid-connect"
     }
   ],
@@ -33,6 +44,21 @@
         {
           "type": "password",
           "value": "e2e-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "second",
+      "email": "second@balance.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Second",
+      "lastName": "Fixture",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "e2e-second-password",
           "temporary": false
         }
       ]

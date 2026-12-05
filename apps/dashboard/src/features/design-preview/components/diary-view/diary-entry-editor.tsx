@@ -14,18 +14,21 @@ interface Props {
   entry: DiaryEntry;
   food: Food;
   dispatch: ViewProps['dispatch'];
+  writeBlocked?: boolean;
   onClose: () => void;
 }
 
 const quantityFormat = new Intl.NumberFormat('es-CL', { maximumFractionDigits: 3, useGrouping: false });
 
-export function DiaryEntryEditor({ container, entry, food, dispatch, onClose }: Props) {
+export function DiaryEntryEditor({ container, entry: currentEntry, food: currentFood, dispatch, writeBlocked, onClose }: Props) {
+  const [{ entry, food }] = useState(() => ({ entry: currentEntry, food: currentFood }));
   const quantityField = useRef<HTMLInputElement>(null);
   const portion = entry.portion ?? food.portions.find((option) =>
     option.label === entry.portionLabel && option.grams === entry.grams,
   );
   const [unit, setUnit] = useState(portion ? 'portion' : 'base');
-  const [quantity, setQuantity] = useState(() => quantityFormat.format(entry.grams / (portion?.grams ?? 1)));
+  const originalQuantity = quantityFormat.format(entry.enteredQuantity ?? entry.grams / (portion?.grams ?? 1));
+  const [quantity, setQuantity] = useState(originalQuantity);
   const [time, setTime] = useState(entry.time);
   const parsedQuantity = /^(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(quantity.trim())
     ? Number(quantity.trim().replace(',', '.'))
@@ -35,7 +38,7 @@ export function DiaryEntryEditor({ container, entry, food, dispatch, onClose }: 
   const totals = nutritionFor(food, grams);
   const valid = grams > 0 && Object.values(totals).every(Number.isFinite);
   const currentUnit = selectedPortion?.label ?? food.unit;
-  const untouchedQuantity = quantity === quantityFormat.format(entry.grams / (portion?.grams ?? 1))
+  const untouchedQuantity = quantity === originalQuantity
     && unit === (portion ? 'portion' : 'base');
 
   const changeUnit = (next: string | null) => {
@@ -46,19 +49,19 @@ export function DiaryEntryEditor({ container, entry, food, dispatch, onClose }: 
 
   const save = (event: FormEvent) => {
     event.preventDefault();
-    if (!valid || !time) return;
+    if (!valid || !time || writeBlocked) return;
     const newLabel = selectedPortion
       ? parsedQuantity === 1 ? selectedPortion.label : `${quantityFormat.format(parsedQuantity)} × ${selectedPortion.label}`
       : `${quantityFormat.format(grams)} ${food.unit}`;
     dispatch({
       type: 'editEntry',
       entryId: entry.id,
+      expectedRevision: entry.revision,
       grams: untouchedQuantity ? entry.grams : grams,
       time,
       portionLabel: untouchedQuantity ? entry.portionLabel : newLabel,
       portion: selectedPortion,
-    });
-    onClose();
+    }, () => { if (quantityField.current) onClose(); });
   };
 
   return (
@@ -91,11 +94,12 @@ export function DiaryEntryEditor({ container, entry, food, dispatch, onClose }: 
                   value={quantity}
                   onValueChange={setQuantity}
                   required
+                  readOnly={writeBlocked}
                 />
               </Field.Root>
               <Field.Root className={ui.field}>
                 <Field.Label>Hora</Field.Label>
-                <Field.Control className={ui.fieldInput} type="time" value={time} onValueChange={setTime} required />
+                <Field.Control className={ui.fieldInput} type="time" value={time} onValueChange={setTime} required readOnly={writeBlocked} />
               </Field.Root>
             </div>
             {portion && (
@@ -104,6 +108,7 @@ export function DiaryEntryEditor({ container, entry, food, dispatch, onClose }: 
                   items={{ portion: portion.label, base: food.unit }}
                   value={unit}
                   onValueChange={changeUnit}
+                  disabled={writeBlocked}
                 >
                   <Select.Label>Unidad</Select.Label>
                   <Select.Trigger className={`${ui.fieldInput} ${styles.unitTrigger}`}>
@@ -136,7 +141,7 @@ export function DiaryEntryEditor({ container, entry, food, dispatch, onClose }: 
             </p>
             <footer className={styles.editActions}>
               <Dialog.Close type="button" className={ui.button}>Cancelar</Dialog.Close>
-              <Button type="submit" className={ui.buttonPrimary} disabled={!valid || !time}>Guardar cambios</Button>
+              <Button type="submit" className={ui.buttonPrimary} disabled={!valid || !time || writeBlocked}>Guardar cambios</Button>
             </footer>
           </form>
         </Dialog.Popup>

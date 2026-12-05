@@ -190,3 +190,8 @@
 :global([data-balance-style="prototipo"]) .weightChart circle {
   fill: var(--bal-ink);
 }
+
+.weightInput {
+  width: 7ch;
+  text-align: center;
+}

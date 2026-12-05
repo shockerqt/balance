@@ -19,7 +19,7 @@ const SORTS: { sort: LibrarySort; label: string }[] = [
 
 type Editor = { kind: 'new' } | { kind: 'existing'; id: string };
 
-export function LibraryView({ state, dispatch }: ViewProps) {
+export function LibraryView({ state, dispatch, writeBlocked }: ViewProps) {
   const main = useRef<HTMLElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -27,6 +27,7 @@ export function LibraryView({ state, dispatch }: ViewProps) {
   const [sort, setSort] = useState<LibrarySort>('frequent');
   const [editor, setEditor] = useState<Editor | null>(null);
   const [notice, setNotice] = useState('');
+  const [limit, setLimit] = useState(60);
   const foods = sortFoods(searchFoods(state.foods, query), sort);
   const selected = editor?.kind === 'existing' ? state.foods.find((food) => food.id === editor.id) : undefined;
 
@@ -71,14 +72,14 @@ export function LibraryView({ state, dispatch }: ViewProps) {
               aria-label="Buscar en la biblioteca"
               className={ui.searchInput}
               value={query}
-              onValueChange={(value) => { setQuery(value); setNotice(''); }}
+              onValueChange={(value) => { setQuery(value); setLimit(60); setNotice(''); }}
             />
           </label>
           <ToggleGroup
             className={`${ui.segmented} ${styles.sorts}`}
             aria-label="Ordenar"
             value={[sort]}
-            onValueChange={([next]) => { if (next) setSort(next); }}
+            onValueChange={([next]) => { if (next) { setSort(next); setLimit(60); } }}
           >
             {SORTS.map((option) => (
               <Toggle key={option.sort} value={option.sort} className={ui.segment}>{option.label}</Toggle>
@@ -90,7 +91,7 @@ export function LibraryView({ state, dispatch }: ViewProps) {
 
         {foods.length ? (
           <ul className={styles.foodList} aria-label="Alimentos de la biblioteca">
-            {foods.map((food) => (
+            {foods.slice(0, limit).map((food) => (
               <li key={food.id} className={styles.foodItem}>
                 <Button
                   type="button"
@@ -121,6 +122,9 @@ export function LibraryView({ state, dispatch }: ViewProps) {
             {query.trim() ? <>No hay alimentos que coincidan con «{query.trim()}».</> : 'Tu biblioteca está vacía.'}
           </div>
         )}
+        {foods.length > limit && (
+          <Button type="button" className={ui.button} onClick={() => setLimit(limit + 60)}>Mostrar más</Button>
+        )}
       </section>
 
       {editor && (editor.kind === 'new' || selected) && (
@@ -129,8 +133,10 @@ export function LibraryView({ state, dispatch }: ViewProps) {
           container={main}
           food={selected}
           dispatch={dispatch}
+          writeBlocked={writeBlocked}
+          connected={writeBlocked !== undefined}
           onClose={close}
-          onComplete={(message) => { setNotice(message); close(); }}
+          onComplete={(message) => { if (writeBlocked === undefined) setNotice(message); close(); }}
         />
       )}
     </main>

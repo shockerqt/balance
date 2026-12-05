@@ -21,21 +21,26 @@ const GOAL_FIELDS: { key: keyof Goals; label: string }[] = [
   { key: 'protein', label: 'Proteína (g)' },
   { key: 'carbs', label: 'Carbohidratos (g)' },
   { key: 'fat', label: 'Grasa (g)' },
+  { key: 'fiber', label: 'Fibra (g)' },
 ];
 
 interface SettingsProps extends ViewProps {
   designStyle: DesignStyle;
   onDesignStyleChange: (style: DesignStyle) => void;
+  onLogout?: () => void;
 }
 
-export function SettingsView({ state, dispatch, designStyle, onDesignStyleChange }: SettingsProps) {
-  const [goals, setGoals] = useState<Goals>(state.goals);
+export function SettingsView({ state, dispatch, writeBlocked, designStyle, onDesignStyleChange, onLogout }: SettingsProps) {
+  const [draft, setDraft] = useState<Partial<Goals> | null>(null);
+  const goals = { ...state.goals, ...draft };
   const [notice, setNotice] = useState<string | null>(null);
 
   const saveGoals = (event: FormEvent) => {
     event.preventDefault();
-    dispatch({ type: 'setGoals', goals });
-    setNotice('Meta guardada');
+    dispatch({ type: 'setGoals', goals }, () => {
+      setDraft(null);
+      if (!onLogout) setNotice('Meta guardada');
+    });
   };
 
   return (
@@ -51,17 +56,18 @@ export function SettingsView({ state, dispatch, designStyle, onDesignStyleChange
               <Input
                 className={ui.fieldInput}
                 inputMode="numeric"
+                readOnly={writeBlocked}
                 value={goals[field.key] || ''}
                 onChange={(event) => {
                   setNotice(null);
-                  setGoals({ ...goals, [field.key]: Math.max(0, Math.round(Number(event.target.value) || 0)) });
+                  setDraft({ ...draft, [field.key]: Math.max(0, Math.round(Number(event.target.value) || 0)) });
                 }}
               />
             </label>
           ))}
         </div>
         <div className={styles.inline}>
-          <Button type="submit" className={`${ui.buttonPrimary} ${styles.compact}`}>Guardar meta</Button>
+          <Button type="submit" className={`${ui.buttonPrimary} ${styles.compact}`} disabled={writeBlocked}>Guardar meta</Button>
           {notice && <span role="status" className={ui.eyebrow}>{notice}</span>}
         </div>
       </form>
@@ -101,19 +107,36 @@ export function SettingsView({ state, dispatch, designStyle, onDesignStyleChange
           <Switch.Root
             className={styles.weightSwitch}
             checked={state.weightTracking}
+            disabled={writeBlocked}
             onCheckedChange={(enabled) => dispatch({ type: 'setWeightTracking', enabled })}
           >
             <Switch.Thumb className={styles.switchThumb} />
           </Switch.Root>
         </Field.Root>
+        {onLogout && (
+          <Field.Root className={styles.toggleRow}>
+            <div>
+              <Field.Label className={styles.rowTitle}>Macros por alimento en el Diario</Field.Label>
+              <Field.Description className={ui.eyebrow}>Comparte este ajuste con Balance Mobile</Field.Description>
+            </div>
+            <Switch.Root
+              className={styles.weightSwitch}
+              checked={state.diaryMacros === true}
+              disabled={writeBlocked}
+              onCheckedChange={(enabled) => dispatch({ type: 'setDiaryMacros', enabled })}
+            >
+              <Switch.Thumb className={styles.switchThumb} />
+            </Switch.Root>
+          </Field.Root>
+        )}
       </section>
 
       <section className={`${ui.card} ${styles.split}`}>
         <span>
           <span className={styles.rowTitle}>Sesión</span>
-          <span className={ui.eyebrow}>Vista previa sin sesión · datos de ejemplo</span>
+          {!onLogout && <span className={ui.eyebrow}>Vista previa sin sesión · datos de ejemplo</span>}
         </span>
-        <Button type="button" className={`${ui.button} ${ui.buttonGhost} ${ui.buttonDanger}`} disabled>Cerrar sesión</Button>
+        <Button type="button" className={`${ui.button} ${ui.buttonGhost} ${ui.buttonDanger}`} disabled={!onLogout} onClick={onLogout}>Cerrar sesión</Button>
       </section>
     </main>
   );

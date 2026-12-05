@@ -132,3 +132,10 @@
   background: var(--bal-primary);
   color: var(--bal-on-primary);
 }
+
+.notice {
+  max-inline-size: 28ch;
+  margin: 8px 4px;
+  color: var(--bal-ink);
+  font-size: 13px;
+}

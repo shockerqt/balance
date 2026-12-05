@@ -10,6 +10,7 @@ import {
   PendingOidcCredentials,
   parseOidcCallback,
   pkceChallenge,
+  sanitizedReturnTo,
   type OidcTransaction,
 } from '../src/services/auth/browser-oidc.ts';
 import type { DashboardServiceConfig } from '../src/services/config.ts';
@@ -50,6 +51,19 @@ test('OIDC callback accepts only the matching live transaction', () => {
     transaction.createdAt + OIDC_TRANSACTION_MAX_AGE_MS + 1,
   );
   assert.deepEqual(expired, { type: 'invalid', reason: 'expired transaction' });
+});
+
+test('OIDC return destination keeps the supported design style and strips callback parameters', () => {
+  assert.equal(sanitizedReturnTo('/v2?estilo=balance&code=oidc&state=unused'), '/v2?estilo=balance');
+  assert.equal(sanitizedReturnTo('/v2/?estilo=balance'), '/v2/?estilo=balance');
+  assert.equal(sanitizedReturnTo('/v2?estilo=invalid'), '/v2');
+  assert.equal(sanitizedReturnTo('/legacy?estilo=balance#section'), '/legacy#section');
+});
+
+test('OIDC return destination stays on the current dashboard origin', () => {
+  for (const value of ['https://other.invalid/v2', '//other.invalid/v2', '/\\other.invalid/v2', '/area/..//other.invalid']) {
+    assert.equal(sanitizedReturnTo(value), '/');
+  }
 });
 
 test('authorization code exchange carries PKCE but no bearer credential', () => {

@@ -144,7 +144,8 @@ export function useBrowserAuth(): BrowserAuthState {
     const generation = ++generationRef.current;
     setIsLoading(true);
     setError(null);
-    const returnTo = sanitizedReturnTo(`${window.location.pathname}${window.location.hash}`);
+    const { pathname, search, hash } = window.location;
+    const returnTo = sanitizedReturnTo(`${pathname}${search}${hash}`);
     const transaction = createOidcTransaction(config.oidcRedirectUri, returnTo, prompt);
     window.sessionStorage.setItem(OIDC_TRANSACTION_KEY, JSON.stringify(transaction));
     try {
