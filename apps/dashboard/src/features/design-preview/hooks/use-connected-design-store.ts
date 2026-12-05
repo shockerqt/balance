@@ -271,7 +271,7 @@ export function useConnectedDesignStore(accessToken: string, userId: string) {
         case 'setWeightTracking':
         case 'setDiaryMacros': {
           const document = preferenceDocument(documents);
-          if (repository.isCollectionPartial('userPreferences') && !document) {
+          if (repository.isCollectionPartial('userPreferences')) {
             throw new Error('Aún no podemos confirmar los ajustes de la cuenta. Inténtalo cuando termine la sincronización.');
           }
           const preferences = { ...document?.preferences };

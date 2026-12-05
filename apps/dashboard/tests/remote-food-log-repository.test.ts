@@ -451,3 +451,32 @@ test('terminal can submit a new valid diary write after a per-row rejection', as
     repository.disconnect();
   }
 });
+
+test('accepts canonical template defaults on readback and detects a different value at the same revision', async () => {
+  const { repository, history, open } = connectedSetup();
+  try {
+    const socket = await open('token', 45);
+    repository.pushMealTemplates([template]);
+    pushResponse(socket, latest(socket, 'push', 'mealTemplates'));
+    await settle();
+    pullResponse(socket, latest(socket, 'pull', 'mealTemplates'), [{
+      ...template, details: { ...template.details, chileanSeals: [] },
+    }]);
+    await settle();
+
+    const updatedWeight = { ...weight, weightGrams: 74_000 };
+    repository.pushWeightLogs([updatedWeight]);
+    pushResponse(socket, latest(socket, 'push', 'weightLogs'));
+    await settle();
+    pullResponse(socket, latest(socket, 'pull', 'weightLogs'), [weight]);
+    await settle();
+
+    assert.deepEqual(history.filter(([event]) => event === 'settled').map(([, result]) => {
+      const { collection, status } = result as { collection: string; status: string };
+      return [collection, status];
+    }), [['mealTemplates', 'accepted'], ['weightLogs', 'conflict']]);
+    assert.equal(repository.getState().pending, 0);
+  } finally {
+    repository.disconnect();
+  }
+});

@@ -154,12 +154,19 @@ function sameWireValue(left: unknown, right: unknown): boolean {
   return [...keys].every((key) => sameWireValue(leftRecord[key], rightRecord[key]));
 }
 
-function matchesRetriedWrite(sent: SyncDocument, current: SyncDocument): boolean {
+function matchesWrite(sent: SyncDocument, current: SyncDocument): boolean {
   if ('consumedAt' in sent && 'consumedAt' in current) {
     // Copy intent is write-only. The server owns the final immutable snapshots.
     return sent.updatedAt === current.updatedAt && sent.consumedAt === current.consumedAt &&
       sent.canonicalQuantity === current.canonicalQuantity && sent.templateId === current.templateId &&
       sent._deleted === current._deleted && sameWireValue(sent.entry, current.entry);
+  }
+  if ('isOfficial' in sent && 'isOfficial' in current) {
+    const normalize = ({ details, ...document }: MealTemplateDoc) => ({
+      ...document,
+      details: { ...details, chileanSeals: details.chileanSeals ?? [] },
+    });
+    return sameWireValue(normalize(sent), normalize(current));
   }
   return sameWireValue({ ...sent, id: String(sent.id) }, { ...current, id: String(current.id) });
 }
@@ -527,18 +534,18 @@ export class RemoteFoodLogRepository {
       if (rejection) {
         result.status = 'rejected';
         result.message = rejection;
-      } else if (conflict && !matchesRetriedWrite(document, conflict)) {
+      } else if (conflict && !matchesWrite(document, conflict)) {
         result.status = 'conflict';
         result.message = 'The server has a different revision of this document';
-      } else if (terminalError && (!confirmed || !matchesRetriedWrite(document, confirmed))) {
+      } else if (terminalError && (!confirmed || !matchesWrite(document, confirmed))) {
         result.status = terminalError.code === 'conflict' ? 'conflict' : 'rejected';
         result.message = terminalError.message;
       } else if (!conflict && (!confirmed || confirmed.updatedAt < document.updatedAt)) {
         // ACK alone cannot prove the mutation was projected from server state.
         throw new Error(`Missing ${collection} canonical write readback`);
-      } else if (confirmed && confirmed.updatedAt > document.updatedAt) {
+      } else if (confirmed && !matchesWrite(document, confirmed)) {
         result.status = 'conflict';
-        result.message = 'The server has a newer revision of this document';
+        result.message = 'The server has a different value for this document';
       }
       this.settleWrite(queue, document, result);
     }
