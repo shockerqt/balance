@@ -120,13 +120,25 @@ export async function verifyConnectedDashboard(browser, baseUrl, artifactsDir) {
     await official.getByRole('button', { name: 'Cerrar ficha' }).click();
     await connected.screenshot({ path: join(artifactsDir, 'v2-library.png'), fullPage: true });
 
+    const importedTemplateId = '10000000-0000-4000-8000-000000000003';
+    const importedProvenance = { provider: 'macrofactor', externalId: 'bal112-e2e-template' };
+    const importedBefore = (await peer.pull('mealTemplates')).find((row) => row.id === importedTemplateId);
+    assert.deepEqual(importedBefore?.provenance, importedProvenance);
+
+    await connected.reload();
+    await synced(connected);
+    await connected.getByRole('button', { name: 'Biblioteca' }).click();
     await library.getByRole('button', { name: 'E2E imported ingredient', exact: true }).click();
     const legacy = connected.getByRole('dialog', { name: 'E2E imported ingredient' });
-    await legacy.getByText(/Solo lectura: faltan datos de origen para editarlo/).waitFor();
-    assert.equal(await legacy.getByRole('textbox', { name: 'Nombre', exact: true }).isEditable(), false);
-    assert.equal(await legacy.getByRole('button', { name: 'Guardar cambios' }).count(), 0);
-    assert.equal(await legacy.getByRole('button', { name: 'Eliminar alimento' }).count(), 0);
-    await legacy.getByRole('button', { name: 'Cerrar ficha' }).click();
+    const importedName = legacy.getByRole('textbox', { name: 'Nombre', exact: true });
+    await importedName.fill('E2E imported ingredient revised');
+    await legacy.getByRole('button', { name: 'Guardar cambios' }).click();
+    await library.getByRole('button', { name: 'E2E imported ingredient revised', exact: true }).waitFor();
+    await synced(connected);
+    const importedAfter = (await peer.pull('mealTemplates')).find((row) => row.id === importedTemplateId);
+    assert.equal(importedAfter?.name, 'E2E imported ingredient revised');
+    assert.deepEqual(importedAfter.provenance, importedProvenance);
+    assert.deepEqual(importedAfter.details, importedBefore.details);
 
     await connected.getByRole('button', { name: 'Crear alimento' }).click();
     const create = connected.getByRole('dialog', { name: 'Crear alimento' });
