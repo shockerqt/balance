@@ -189,7 +189,7 @@ test('Sunday to Monday and reverse reveal the actual adjacent weeks continuously
   } finally { await h.close(); }
 });
 
-test('week dragging follows the finger, previews the same weekday and commits only one seven-day command on completion', async () => {
+test('week dragging follows the finger and browses without changing the diary until a day is tapped', async () => {
   const h = await harness('2026-12-02');
   try {
     const baseline = h.commits(), original = h.position.value;
@@ -197,20 +197,29 @@ test('week dragging follows the finger, previews the same weekday and commits on
     await h.begin(); await h.drag(-200);
     await h.collapseTo(54);
     assert.equal(h.style(h.weeks()[1]).transform[0].translateX, -200);
-    assert.equal(h.style(h.heading('miércoles 2 de diciembre')).opacity, 0.5);
-    assert.equal(h.style(h.heading('miércoles 9 de diciembre')).opacity, 0.5);
+    assert.equal(h.style(h.heading('miércoles 2 de diciembre')).opacity, 1);
+    assert.equal(h.style(h.heading('miércoles 9 de diciembre')).opacity, 0);
     assert.equal(h.style(h.heading('jueves 3 de diciembre')).opacity, 0);
-    assert.equal(h.style(h.marker('2026-12-09')).opacity, 0.5);
+    assert.equal(h.style(h.marker('2026-12-09')).opacity, 0);
     assert.equal(h.commits(), baseline); assert.equal(h.nav.getRevision(), 0);
     assert.equal(h.position.value, original, 'week preview never writes the content pager position');
     await h.end(-200); assert.equal(h.nav.getRevision(), 0);
-    await h.finish(); assert.equal(h.nav.getRevision(), 0, 'UI completion queues the guarded command');
-    await h.flush(); assert.equal(h.nav.get(), '2026-12-09'); assert.equal(h.nav.getRevision(), 1);
+    await h.finish(); await h.flush();
+    assert.equal(h.nav.get(), '2026-12-02');
+    assert.equal(h.nav.getRevision(), 0);
     assert.equal(h.style(h.weeks()[1]).transform[0].translateX, 0);
+    assert.ok(h.weeks()[1].findAllByType('Button').some(n => n.props.testID === 'day-2026-12-09'));
+    assert.equal(h.day('2026-12-09').props.accessibilityState.selected, false);
+    await h.begin(); await h.drag(-220); await h.end(-220); await h.finish(); await h.flush();
+    assert.ok(h.weeks()[1].findAllByType('Button').some(n => n.props.testID === 'day-2026-12-16'));
+    await renderer.act(async () => h.day('2026-12-16').props.onPress());
+    assert.equal(h.nav.get(), '2026-12-16');
+    assert.equal(h.nav.getRevision(), 1);
+    assert.equal(h.day('2026-12-16').props.accessibilityState.selected, true);
   } finally { await h.close(); }
 });
 
-test('short and cancelled week drags return; reversing selects the previous week', async () => {
+test('short and cancelled week drags return; reversing browses the previous week without selecting a day', async () => {
   const h = await harness('2026-12-02');
   try {
     await h.collapseTo(108);
@@ -220,7 +229,11 @@ test('short and cancelled week drags return; reversing selects the previous week
     await renderer.act(async () => h.gesture().onFinalize());
     await h.finish(); await h.flush(); assert.equal(h.nav.getRevision(), 0);
     await h.begin(); await h.drag(-200); await h.drag(200); await h.end(200); await h.finish(); await h.flush();
-    assert.equal(h.nav.get(), '2026-11-25');
+    assert.equal(h.nav.get(), '2026-12-02');
+    assert.ok(h.weeks()[1].findAllByType('Button').some(n => n.props.testID === 'day-2026-11-25'));
+    await h.jump('2026-12-03');
+    assert.equal(h.day('2026-12-03').props.accessibilityState.selected, true);
+    assert.ok(h.weeks()[1].findAllByType('Button').some(n => n.props.testID === 'day-2026-12-03'));
   } finally { await h.close(); }
 });
 
@@ -277,7 +290,8 @@ test('a new week drag interrupts the pending animation from its current progress
     assert.equal(h.style(h.weeks()[1]).transform[0].translateX, 200);
     assert.equal(h.commits(), baseline);
     await h.end(400); await h.finish(); await h.flush();
-    assert.equal(h.nav.get(), '2026-11-25'); assert.equal(h.nav.getRevision(), 1);
+    assert.equal(h.nav.get(), '2026-12-02'); assert.equal(h.nav.getRevision(), 0);
+    assert.ok(h.weeks()[1].findAllByType('Button').some(n => n.props.testID === 'day-2026-11-25'));
   } finally { await h.close(); }
 });
 

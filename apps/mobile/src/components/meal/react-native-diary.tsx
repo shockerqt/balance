@@ -8,7 +8,7 @@ import { Card, Icon, Text } from '@/components/ui';
 import { useMealActions, useMealDay, useMealHydrated, useMealStore, type LoggedFoodItem } from '@/hooks/use-meal-store';
 import { usePreferencesStore } from '@/hooks/use-preferences-store';
 import { logsDateStore, useLogsDateRevision, useLogsSelectedDate } from '@/hooks/use-logs-date';
-import { currentTimeString, dateIdToEpochDay, todayId } from '@/lib/dates';
+import { chileTimeString, currentTimeString, dateIdToEpochDay, todayId } from '@/lib/dates';
 import {
   buildDiaryTray,
   carrySelectionOnNavigate,
@@ -36,6 +36,7 @@ import type { HourRailFeedHandle } from './hour-rail-feed';
 import { prepareSelectionCopy, selectionCopyPlanIsCurrent, type SelectionCopyPlan } from './native/copy-selection-contract';
 
 type ActiveSelection = { date: string; ids: ReadonlySet<string> };
+const CURRENT_HOUR = 'now';
 
 export function ReactNativeDiary({
   today = todayId(),
@@ -61,6 +62,7 @@ export function ReactNativeDiary({
   const dayFoodsRef = useRef<Map<string, LoggedFoodItem[]>>(new Map());
   const trayRef = useRef(tray);
   trayRef.current = tray;
+  const droppingTray = useRef<DiaryTray | null>(null);
   const selectionRef = useRef(selection);
   selectionRef.current = selection;
 
@@ -114,7 +116,7 @@ export function ReactNativeDiary({
       const carried = carrySelectionOnNavigate(sel.date, date, ids, revisions, entries);
       setSelection(null);
       if (carried) setTray(carried);
-    } else if (shouldRestoreSelectionOnReturn(currentTray, date) && currentTray) {
+    } else if (currentTray && droppingTray.current?.ids !== currentTray.ids && shouldRestoreSelectionOnReturn(currentTray, date)) {
       setSelection({ date, ids: new Set(currentTray.ids) });
       setTray(null);
       setHourSheetOpen(false);
@@ -129,23 +131,22 @@ export function ReactNativeDiary({
 
   const clearSelection = useCallback(() => setSelection(null), []);
   const closeTray = useCallback(() => {
+    trayRef.current = null;
     setTray(null);
     setHourSheetOpen(false);
   }, []);
 
   const startFromFood = useCallback((day: string, food: LoggedFoodItem) => {
     if (logsDateStore.get() !== day) return;
-    setTray(null);
-    setHourSheetOpen(false);
+    closeTray();
     setSelection({ date: day, ids: new Set([food.id]) });
-  }, []);
+  }, [closeTray]);
 
   const startFromGroup = useCallback((day: string, ids: string[]) => {
     if (logsDateStore.get() !== day || ids.length === 0) return;
-    setTray(null);
-    setHourSheetOpen(false);
+    closeTray();
     setSelection({ date: day, ids: new Set(ids) });
-  }, []);
+  }, [closeTray]);
 
   const toggleFood = useCallback((day: string, id: string) => {
     setSelection((prev) => {
@@ -189,23 +190,17 @@ export function ReactNativeDiary({
     async (targetHour?: string) => {
       const currentTray = trayRef.current;
       const ops = trayOpsRef.current;
-      if (!currentTray || !ops) return;
-      const targetDate = logsDateStore.get();
-      if (currentTray.mode === 'move') {
-        const ok = await ops.move(currentTray, targetDate, targetHour);
-        if (ok) {
-          setTray(null);
-          setHourSheetOpen(false);
-        }
-      } else {
-        const ok = await ops.copy(currentTray, targetDate, targetHour);
-        if (ok) {
-          setTray((prev) => (prev ? { ...prev, explicit: true } : null));
-          setHourSheetOpen(false);
-        }
+      if (!currentTray || !ops || droppingTray.current) return;
+      droppingTray.current = currentTray;
+      try {
+        const save = currentTray.mode === 'move' ? ops.move : ops.copy;
+        const ok = await save(currentTray, logsDateStore.get(), targetHour);
+        if (ok && trayRef.current?.ids === currentTray.ids) closeTray();
+      } finally {
+        droppingTray.current = null;
       }
     },
-    [],
+    [closeTray],
   );
 
   const openCustomHour = useCallback(() => {
@@ -358,6 +353,7 @@ export function ReactNativeDiary({
           calories={trayCalories}
           saving={traySaving}
           onClose={closeTray}
+          onNow={() => void dropTrayAt(CURRENT_HOUR)}
           onModeChange={(mode) => setTray((prev) => (prev ? { ...prev, mode } : null))}
           onPrimary={() => {
             if (date === tray.sourceDate) {
@@ -740,7 +736,7 @@ function useSelectionTrayActions() {
                 ids: source.ids,
                 revisions: source.revisions,
                 destinationDate,
-                time: time ?? null,
+                time: time === CURRENT_HOUR ? chileTimeString(now) : time ?? null,
               },
               documents.current,
               randomUUID,
@@ -784,7 +780,7 @@ function useSelectionTrayActions() {
             ids: source.ids,
             revisions: source.revisions,
             destinationDate,
-            time: time ?? null,
+            time: time === CURRENT_HOUR ? chileTimeString(Date.now()) : time ?? null,
           },
           documents.current,
         );
@@ -862,6 +858,7 @@ function ClipboardTray({
   calories,
   saving,
   onClose,
+  onNow,
   onModeChange,
   onPrimary,
 }: {
@@ -870,11 +867,13 @@ function ClipboardTray({
   calories: number;
   saving: boolean;
   onClose: () => void;
+  onNow: () => void;
   onModeChange: (mode: TrayMode) => void;
   onPrimary: () => void;
 }) {
   const styles = useStyles();
   const primaryLabel = trayPrimaryCtaLabel(tray, currentDate);
+  const nowLabel = tray.mode === 'move' ? 'Mover ahora' : 'Pegar ahora';
   const sameDay = currentDate === tray.sourceDate;
   return (
     <View style={styles.trayWrap} testID="diary-clipboard-tray">
@@ -913,16 +912,16 @@ function ClipboardTray({
             </TouchableOpacity>
           </View>
         </View>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel={primaryLabel}
-          disabled={saving}
-          style={[styles.primaryBtn, saving && { opacity: 0.55 }]}
-          onPress={onPrimary}
-        >
-          {sameDay ? <Icon name="clock" size={14} tone="onPrimary" /> : null}
-          <Text style={styles.primaryLabel}>{primaryLabel}</Text>
-        </TouchableOpacity>
+        <View style={[styles.trayActions, saving && { opacity: 0.55 }]}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={primaryLabel} disabled={saving} style={styles.primaryBtn} onPress={onPrimary}>
+            {sameDay ? <Icon name="clock" size={14} tone="onPrimary" /> : null}
+            <Text style={styles.primaryLabel}>{primaryLabel}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={nowLabel} disabled={saving} style={styles.actionBtn} onPress={onNow}>
+            <Icon name="clock" size={14} tone="primary" />
+            <Text style={styles.actionLabel}>{nowLabel}</Text>
+          </TouchableOpacity>
+        </View>
       </View>
     </View>
   );
@@ -967,6 +966,7 @@ const useStyles = makeStyles((t) => ({
     shadowOpacity: t.scheme === 'dark' ? 0.45 : 0.12, shadowRadius: 16, elevation: 6,
   },
   trayInfo: { flex: 1, minWidth: 0, gap: 4 },
+  trayActions: { gap: 4 },
   traySummary: { fontFamily: font.semibold, fontSize: 12.5, color: t.colors.text, fontVariant: ['tabular-nums'] },
   modeSwitch: { flexDirection: 'row', alignSelf: 'flex-start', padding: 2, borderRadius: 8, backgroundColor: t.colors.track },
   modeBtn: { minHeight: 22, paddingHorizontal: 8, borderRadius: 6, justifyContent: 'center' },

@@ -21,7 +21,7 @@ interface DateStripHeaderProps {
   onShiftDate: (days: number) => void;
 }
 type Day = ReturnType<typeof buildWeekGroup>['days'][number];
-type Presentation = { position: SharedValue<number>; weekOffset: SharedValue<number>; weekPhase: SharedValue<number>; selectedDay: SharedValue<number> };
+type Presentation = { position: SharedValue<number>; weekPosition: DerivedValue<number>; weekOffset: SharedValue<number>; weekPhase: SharedValue<number> };
 
 type CollapsePresentation = {
   week: AnimatedStyle<ViewStyle>;
@@ -38,13 +38,6 @@ function dateLabel(dateId: string, today: string) {
   const title = dateId === today ? 'Hoy' : dateId === shiftDateId(today, -1) ? 'Ayer' : dateId === shiftDateId(today, 1) ? 'Mañana' : weekday;
   const year = date.getUTCFullYear() !== parseDateId(today).getUTCFullYear() ? ` de ${date.getUTCFullYear()}` : '';
   return { title, subtitle: `${weekday.toLocaleLowerCase('es')} ${date.getUTCDate()} de ${MONTH_NAMES[date.getUTCMonth()].toLocaleLowerCase('es')}${year}` };
-}
-/** The title, outline and underline share a weight without rendering React. */
-function distanceFromDay(day: number, position: number, weekOffset: number, weekPhase: number, selectedDay: number) {
-  'worklet';
-  if (!weekPhase) return day - position;
-  const delta = day - selectedDay;
-  return delta % 7 === 0 ? delta / 7 - weekOffset : 2;
 }
 function collapseProgress(collapseScroll: SharedValue<number> | undefined, compactFallback: number) {
   'worklet';
@@ -76,14 +69,18 @@ function ProgressDateStripHeader(props: DateStripHeaderProps & {
 }) {
   const { pagerPosition, pVisible, collapseVisible, selectedDateId, active = true } = props;
   const width = useSharedValue(1);
-  const { gesture, offset, phase, setWidth } = useWeekStripSwipe({ dateId: props.selectedDateId, active: props.active ?? true,
-    width, interaction: props.pagerInteraction, onSelectDate: props.onSelectDate });
+  const [browse, setBrowse] = useState({ selectedDateId, weekDateId: null as string | null });
+  if (browse.selectedDateId !== selectedDateId) setBrowse({ selectedDateId, weekDateId: null });
+  const browsedDateId = browse.selectedDateId === selectedDateId ? browse.weekDateId : null;
+  const browseWeek = useCallback((weekDateId: string) => {
+    setBrowse({ selectedDateId, weekDateId: getMondayDateId(weekDateId) === getMondayDateId(selectedDateId) ? null : weekDateId });
+  }, [selectedDateId]);
+  const { gesture, offset, phase, setWidth } = useWeekStripSwipe({ dateId: browsedDateId ?? selectedDateId, active,
+    width, interaction: props.pagerInteraction, onSelectDate: browseWeek });
   const interaction = props.pagerInteraction;
   // A content swipe takes visual precedence if another touch starts the pager.
   const weekPhase = useDerivedValue(() => (interaction?.value ?? 0) === 0 ? phase.value : 0);
-  const selectedDayEpoch = dateIdToEpochDay(props.selectedDateId);
-  const selectedDay = useSharedValue(selectedDayEpoch);
-  selectedDay.value = selectedDayEpoch;
+  const selectedDayEpoch = dateIdToEpochDay(selectedDateId);
   // The canonical date advances only at accepted idle; chained native swipes
   // can travel much farther. Recenter bounded visual windows with headroom.
   const [window, setWindow] = useState({ dateId: selectedDateId, day: selectedDayEpoch });
@@ -115,7 +112,7 @@ function ProgressDateStripHeader(props: DateStripHeaderProps & {
     const isHorizontalActive =
       weekPhase.value !== 0 ||
       Math.abs(offset.value) > 1e-4 ||
-      Math.abs(pagerPosition.value - selectedDay.value) > 1e-4 ||
+      Math.abs(pagerPosition.value - selectedDayEpoch) > 1e-4 ||
       (interaction ? interaction.value !== 0 : false);
     if (isHorizontalActive || p === 0 || p === 1) {
       if (lastSyncedP.value !== p) lastSyncedP.value = p;
@@ -125,16 +122,18 @@ function ProgressDateStripHeader(props: DateStripHeaderProps & {
   });
   const collapseDeferred = useCollapsePresentation(pDeferred);
   const collapse = useMemo(() => ({ visible: collapseVisible, deferred: collapseDeferred }), [collapseVisible, collapseDeferred]);
+  const browsedDay = browsedDateId ? dateIdToEpochDay(browsedDateId) : null;
+  const weekPosition = useDerivedValue(() => browsedDay ?? pagerPosition.value);
   const presentation = useMemo(
-    () => ({ position: pagerPosition, weekOffset: offset, weekPhase, selectedDay }),
-    [pagerPosition, offset, weekPhase, selectedDay],
+    () => ({ position: pagerPosition, weekPosition, weekOffset: offset, weekPhase }),
+    [pagerPosition, weekPosition, offset, weekPhase],
   );
   return <CollapseContext value={collapse}>
-    <HeaderContent {...props} visualDateId={visualDateId} presentation={presentation} weekGesture={gesture} width={width} onWidth={setWidth} />
+    <HeaderContent {...props} visualDateId={visualDateId} browsedDateId={browsedDateId} presentation={presentation} weekGesture={gesture} width={width} onWidth={setWidth} />
   </CollapseContext>;
 }
-function HeaderContent({ compact = false, pVisible, selectedDateId, onSelectDate, onShiftDate, visualDateId = selectedDateId, presentation, weekGesture, width, onWidth }: DateStripHeaderProps & {
-  pVisible: DerivedValue<number>; visualDateId?: string; presentation?: Presentation; weekGesture?: ReturnType<typeof useWeekStripSwipe>['gesture']; width?: SharedValue<number>; onWidth?: (width: number) => void;
+function HeaderContent({ compact = false, pVisible, selectedDateId, onSelectDate, onShiftDate, visualDateId = selectedDateId, browsedDateId, presentation, weekGesture, width, onWidth }: DateStripHeaderProps & {
+  pVisible: DerivedValue<number>; visualDateId?: string; browsedDateId?: string | null; presentation?: Presentation; weekGesture?: ReturnType<typeof useWeekStripSwipe>['gesture']; width?: SharedValue<number>; onWidth?: (width: number) => void;
 }) {
   const theme = useTheme();
   const router = useRouter();
@@ -171,7 +170,7 @@ function HeaderContent({ compact = false, pVisible, selectedDateId, onSelectDate
     hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
     style={[styles.calendarBtn, small ? styles.calendarCompact : { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}
     onPress={() => router.push('/date-picker')}><Icon name="calendar" size={small ? 18 : 20} tone="primary" /></TouchableOpacity>;
-  const monday = getMondayDateId(visualDateId);
+  const monday = getMondayDateId(browsedDateId ?? visualDateId);
   return <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
     <Animated.View style={[{ overflow: 'hidden' }, titleHeight]}>
       <Animated.View pointerEvents={compact ? 'none' : 'box-none'} accessibilityElementsHidden={compact}
@@ -281,9 +280,9 @@ function DateLabel({ title, subtitle }: { title: string; subtitle: string }) {
   </>;
 }
 function ProgressDateLabel({ day, title, subtitle, dateId, compact = false, presentation }: { day: number; title: string; subtitle: string; dateId: string; compact?: boolean; presentation: Presentation }) {
-  const { position, weekOffset, weekPhase, selectedDay } = presentation;
+  const { position } = presentation;
   const animated = useAnimatedStyle(() => {
-    const distance = distanceFromDay(day, position.value, weekOffset.value, weekPhase.value, selectedDay.value);
+    const distance = day - position.value;
     return { opacity: Math.max(0, 1 - Math.abs(distance)), transform: [{ translateX: Math.max(-1, Math.min(1, distance)) * -16 }] };
   });
   return <Animated.View testID={`date-label-${compact ? 'compact' : 'expanded'}-${dateId}`} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
@@ -295,9 +294,9 @@ function ProgressWeek({ week, offset, monday, width, presentation, selectedDateI
 }) {
   const { visible, deferred } = useContext(CollapseContext)!;
   const weekCollapse = offset === 0 ? visible : deferred;
-  const { position, weekOffset, weekPhase } = presentation;
+  const { weekPosition, weekOffset, weekPhase } = presentation;
   const animated = useAnimatedStyle(() => {
-    const relativeDay = position.value - monday;
+    const relativeDay = weekPosition.value - monday;
     const wholeWeeks = Math.floor(relativeDay / 7);
     // Only the boundary interval reveals the adjacent week, reversibly.
     const progress = weekPhase.value ? weekOffset.value : wholeWeeks + Math.max(0, relativeDay - wholeWeeks * 7 - 6);
@@ -342,8 +341,8 @@ function DayPill({ item, letter, today, selected, presentation, onSelectDate }: 
 }
 function ProgressDayPill({ day, presentation, rest, active }: { day: number; presentation: Presentation; rest: React.ReactNode; active: React.ReactNode }) {
   const theme = useTheme();
-  const { position, weekOffset, weekPhase, selectedDay } = presentation;
-  const weight = useDerivedValue(() => Math.max(0, 1 - Math.abs(distanceFromDay(day, position.value, weekOffset.value, weekPhase.value, selectedDay.value))));
+  const { position } = presentation;
+  const weight = useDerivedValue(() => Math.max(0, 1 - Math.abs(day - position.value)));
   const fill = useAnimatedStyle(() => ({ opacity: weight.value }));
   return <View style={[styles.dayPill, { borderColor: theme.colors.border }]}>
     {rest}
