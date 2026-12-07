@@ -496,7 +496,7 @@ test('diary carry-on-navigate carries selection into copy tray, restores on retu
     assert.equal(h.writes.length, 1);
     assert.deepEqual(h.writes[0].map(d => dates.chileTimeString(d.consumedAt)), ['08:15', '19:40']);
     assert.ok(h.writes[0].every(d => dates.toDateId(new Date(d.consumedAt)) === '2026-10-20'));
-    assert.ok(h.control('Pegar en sus horas'), 'copy tray stays open for multi-paste');
+    assert.equal(h.control('Vaciar portapapeles'), undefined, 'successful paste consumes the clipboard');
   } finally { await h.close(); }
 });
 
@@ -524,6 +524,7 @@ test('diary copy keeps frozen IDs after a failed receipt and guards double press
     await renderer.act(async () => { gate.resolve(); await first; await tick(); });
     assert.equal(h.writes.length, 2, 'second press while saving does not write again');
     assert.deepEqual(h.writes[1].map(d => d.id), h.writes[0].map(d => d.id), 'retry preserves frozen IDs');
+    assert.equal(h.control('Vaciar portapapeles'), undefined);
   } finally { await h.close(); }
 });
 
@@ -568,8 +569,11 @@ test('diary rejects stale revision copy and drops via empty/populated quick-hour
     await renderer.act(async () => { await h.feed().onDropAtHour('15:00'); });
     assert.equal(h.writes.length, 1);
     assert.equal(dates.chileTimeString(h.writes[0][0].consumedAt), '15:00');
+    assert.equal(h.control('Vaciar portapapeles'), undefined);
 
     // Stale revision rejected cleanly
+    await h.select([uuid(11)]);
+    await h.click('Copiar');
     await h.change(h.documents.map(d => d.id === uuid(11) ? { ...d, updatedAt: 2000 } : d));
     await h.go('2026-10-23');
     await h.click('Pegar 08:15');
@@ -578,5 +582,60 @@ test('diary rejects stale revision copy and drops via empty/populated quick-hour
     await h.click('Vaciar portapapeles');
     assert.equal(h.control('Pegar 08:15'), undefined);
   } finally { await h.close(); }
+});
+
+test('diary Pegar ahora uses the selected date and Chile time, retaining the first attempt for retry', async (t) => {
+  let fail = true;
+  const clock = t.mock.method(Date, 'now', () => Date.parse('2026-10-20T00:43:12Z'));
+  const h = await clipboardDiary({ commit: async () => { if (fail) throw Error('disk'); } });
+  try {
+    await h.select([uuid(11), uuid(12)]);
+    await h.go('2026-10-22');
+    await h.click('Pegar ahora');
+    assert.ok(h.control('Pegar ahora'));
+    assert.equal(h.alerts.length, 1);
+    fail = false;
+    clock.mock.mockImplementation(() => Date.parse('2026-10-20T00:45:12Z'));
+    await h.click('Pegar ahora');
+    assert.deepEqual(h.writes[1], h.writes[0]);
+    assert.ok(h.writes[1].every(doc => doc.consumedAt === dates.epochForChileDateTime('2026-10-22', '21:43')));
+    assert.equal(h.control('Pegar ahora'), undefined);
+    await h.go('2026-10-16');
+    await h.select([uuid(11)]);
+    await h.click('Mover');
+    await h.click('Mover ahora');
+    assert.equal(h.writes[2][0].id, uuid(11));
+    assert.equal(h.writes[2][0].consumedAt, dates.epochForChileDateTime('2026-10-16', '21:45'));
+    assert.equal(h.control('Mover ahora'), undefined);
+  } finally { await h.close(); }
+});
+
+test('returning to the source during a paste keeps the pending clipboard and preserves any replacement', async () => {
+  for (const replace of [false, true]) {
+    const gate = deferred();
+    const h = await clipboardDiary({ commit: () => gate.promise });
+    try {
+      await h.select([uuid(11)]);
+      await h.go('2026-10-22');
+      await h.click('Pegar 08:15');
+      await h.go('2026-10-16');
+      assert.ok(h.control('Vaciar portapapeles'), 'pending implicit copy stays in the tray when returning to its source');
+      assert.equal(h.control('Copiar'), undefined);
+      if (replace) {
+        await h.select([uuid(12)]);
+        await h.click('Mover');
+        await h.click('Hora exacta');
+      }
+      await renderer.act(async () => { gate.resolve(); await tick(); });
+      assert.equal(h.writes.length, 1);
+      if (replace) {
+        assert.ok(h.control('Mover ahora'));
+        assert.equal(h.hourSheet().visible, true);
+      } else {
+        assert.equal(h.control('Vaciar portapapeles'), undefined);
+        assert.equal(h.control('Copiar'), undefined);
+      }
+    } finally { await h.close(); }
+  }
 });
 // --- end BAL-110 carry-on-navigate copy/move ---
