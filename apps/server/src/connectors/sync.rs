@@ -13,6 +13,26 @@ pub const MAX_BRAND_CHARS: usize = 120;
 pub const MAX_DUPLICATE_PERSONAL_FOOD_CANDIDATES: usize = 3;
 pub const MAX_BATCH_DELETE_FOOD_LOG_IDS: usize = 30;
 pub const MAX_LOG_MEAL_ITEMS: usize = 30;
+pub const RECENT_DUPLICATE_MEAL_LOG_WINDOW_MS: i64 = 120_000;
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecentDuplicateMealLog {
+    pub existing_log_id: Uuid,
+    pub food_id: Uuid,
+    pub food_name: String,
+    pub consumed_at: i64,
+    pub canonical_quantity: f64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone)]
+#[allow(clippy::large_enum_variant)]
+pub enum CreateMcpConsumptionOutcome {
+    Logged(Consumption),
+    AlreadyLogged(Consumption),
+    RecentDuplicate(RecentDuplicateMealLog),
+}
 
 #[derive(Debug, Clone)]
 #[allow(clippy::large_enum_variant)]
@@ -75,6 +95,10 @@ pub enum LogMealError {
     IntraBatchDuplicatePersonalFood {
         item_index: usize,
         earlier_item_index: usize,
+    },
+    RecentDuplicateMealLog {
+        item_index: usize,
+        duplicate: RecentDuplicateMealLog,
     },
     Internal(String),
     Db(sqlx::Error),
@@ -2472,7 +2496,7 @@ impl SyncDatasource {
         quantity: f64,
         portion_id: Option<&str>,
         time_intent: &LogFoodTimeIntent,
-    ) -> Result<(Consumption, bool), AppError> {
+    ) -> Result<CreateMcpConsumptionOutcome, AppError> {
         self.create_mcp_consumption_inner(
             user_id,
             operation_id,
@@ -2498,7 +2522,7 @@ impl SyncDatasource {
         time_intent: &LogFoodTimeIntent,
         now_resolver: Option<SantiagoNowResolver>,
         fail_before_commit: bool,
-    ) -> Result<(Consumption, bool), AppError> {
+    ) -> Result<CreateMcpConsumptionOutcome, AppError> {
         self.create_mcp_consumption_inner(
             user_id,
             operation_id,
@@ -2523,7 +2547,7 @@ impl SyncDatasource {
         time_intent: &LogFoodTimeIntent,
         now_resolver: Option<SantiagoNowResolver>,
         fail_before_commit: bool,
-    ) -> Result<(Consumption, bool), AppError> {
+    ) -> Result<CreateMcpConsumptionOutcome, AppError> {
         validate_positive("quantity", quantity)?;
         if let Some(portion_id) = portion_id
             && (portion_id.trim().is_empty() || portion_id.chars().count() > 80)
@@ -2564,7 +2588,7 @@ impl SyncDatasource {
                     .canonicalize();
             if stored_intent != intent {
                 return Err(AppError::Conflict(
-                    "This operationId was already used for a different log_food request. Reuse the original arguments to replay that operation, or confirm and generate a new operationId for a different log.".into(),
+                    "This operationId was already used for a different log_food request. Inspect get_daily_log first to verify whether the consumption was already logged; reuse the original arguments to replay that operation, or confirm and generate a new operationId for a different log.".into(),
                 ));
             }
             let stored_baseline: LogFoodBaselineV1 =
@@ -2605,13 +2629,9 @@ impl SyncDatasource {
                 ));
             }
             tx.commit().await?;
-            return Ok((consumption, false));
+            return Ok(CreateMcpConsumptionOutcome::AlreadyLogged(consumption));
         }
 
-        let template = get_food_template_in_tx(&mut tx, user_id, template_id)
-            .await?
-            .ok_or_else(|| AppError::NotFound("Food not found".into()))?;
-        let (canonical_quantity, entry) = template.details.entry_for(quantity, portion_id)?;
         let consumed_at = match explicit_consumed_at {
             Some(consumed_at) => consumed_at,
             None => {
@@ -2622,6 +2642,28 @@ impl SyncDatasource {
                 local_datetime_to_epoch_in_tx(&mut tx, &date, &time).await?
             }
         };
+        // Acyclic lock ordering:
+        // 1. mcp_receipt advisory lock
+        // 2. mcp_meal_slot advisory lock for (user_id, consumed_at)
+        // 3. FOR SHARE row lock on meal_templates
+        lock_mcp_meal_slot_key(&mut tx, user_id, consumed_at).await?;
+
+        let template = get_food_template_in_tx(&mut tx, user_id, template_id)
+            .await?
+            .ok_or_else(|| AppError::NotFound("Food not found".into()))?;
+        let (canonical_quantity, entry) = template.details.entry_for(quantity, portion_id)?;
+        if let Some(duplicate) = find_recent_duplicate_meal_log_in_tx(
+            &mut tx,
+            user_id,
+            template_id,
+            consumed_at,
+            canonical_quantity,
+            &[operation_id],
+        )
+        .await?
+        {
+            return Ok(CreateMcpConsumptionOutcome::RecentDuplicate(duplicate));
+        }
         let snapshot = serde_json::to_value(template.details.snapshot())
             .map_err(|error| AppError::Internal(error.to_string()))?;
         let entry_snapshot =
@@ -2678,7 +2720,7 @@ impl SyncDatasource {
         }
 
         tx.commit().await?;
-        Ok((consumption, true))
+        Ok(CreateMcpConsumptionOutcome::Logged(consumption))
     }
 
     pub async fn log_mcp_meal(
@@ -2837,7 +2879,8 @@ impl SyncDatasource {
         // Acyclic lock ordering:
         // 1. mcp_receipt advisory lock
         // 2. sorted distinct personal_food_create advisory locks for all New items
-        // 3. FOR SHARE row locks on Existing meal_templates
+        // 3. mcp_meal_slot advisory lock for (user_id, consumed_at)
+        // 4. FOR SHARE row locks on Existing meal_templates
         lock_mcp_receipt_key(&mut tx, user_id, McpToolKind::LogMeal, operation_id)
             .await
             .map_err(|err| LogMealError::from_app_error(err, None))?;
@@ -2863,7 +2906,7 @@ impl SyncDatasource {
             if stored_intent != intent {
                 return Err(LogMealError::Conflict {
                     item_index: None,
-                    message: "This operationId was already used for a different log_meal request. Reuse the original arguments to replay that operation, or confirm and generate a new operationId for a different meal.".into(),
+                    message: "This operationId was already used for a different log_meal request. Inspect get_daily_log first to verify whether the meal was already logged; reuse the original arguments to replay that operation, or confirm and generate a new operationId for a different meal.".into(),
                 });
             }
             let stored_result: LogMealReceiptResultV1 = serde_json::from_value::<
@@ -2910,6 +2953,9 @@ impl SyncDatasource {
         }
 
         let consumed_at = local_datetime_to_epoch_in_tx(&mut tx, date, time)
+            .await
+            .map_err(|err| LogMealError::from_app_error(err, None))?;
+        lock_mcp_meal_slot_key(&mut tx, user_id, consumed_at)
             .await
             .map_err(|err| LogMealError::from_app_error(err, None))?;
 
@@ -3038,6 +3084,25 @@ impl SyncDatasource {
                         .details
                         .entry_for(*quantity, portion_id.as_deref())
                         .map_err(|err| LogMealError::from_app_error(err, Some(item_index)))?;
+
+                    let inserted_log_ids: Vec<Uuid> =
+                        committed_items.iter().map(|item| item.log_id).collect();
+                    if let Some(duplicate) = find_recent_duplicate_meal_log_in_tx(
+                        &mut tx,
+                        user_id,
+                        *food_id,
+                        consumed_at,
+                        canonical_quantity,
+                        &inserted_log_ids,
+                    )
+                    .await
+                    .map_err(|err| LogMealError::from_app_error(err, Some(item_index)))?
+                    {
+                        return Err(LogMealError::RecentDuplicateMealLog {
+                            item_index,
+                            duplicate,
+                        });
+                    }
 
                     let log_id = Uuid::new_v4();
                     let snapshot = serde_json::to_value(template.details.snapshot())
@@ -3668,6 +3733,73 @@ async fn lock_mcp_receipt_key(
         .execute(&mut **tx)
         .await?;
     Ok(())
+}
+
+async fn lock_mcp_meal_slot_key(
+    tx: &mut Transaction<'_, Postgres>,
+    user_id: i32,
+    consumed_at: i64,
+) -> Result<(), AppError> {
+    // 64-bit hash via hashtextextended; rare collisions between unrelated keys
+    // only serialize those two transactions without affecting correctness.
+    let key = format!("mcp_meal_slot:{user_id}:{consumed_at}");
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(key)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
+#[derive(FromRow)]
+struct RecentDuplicateMealLogRow {
+    id: Uuid,
+    template_id: Uuid,
+    name_snapshot: String,
+    canonical_quantity: f64,
+    consumed_at: i64,
+    updated_at: i64,
+}
+
+async fn find_recent_duplicate_meal_log_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    user_id: i32,
+    template_id: Uuid,
+    consumed_at: i64,
+    canonical_quantity: f64,
+    exclude_log_ids: &[Uuid],
+) -> Result<Option<RecentDuplicateMealLog>, AppError> {
+    let row = sqlx::query_as::<_, RecentDuplicateMealLogRow>(
+        r#"
+        SELECT id, template_id, name_snapshot, canonical_quantity, consumed_at, updated_at
+        FROM meal_logs
+        WHERE user_id = $1
+          AND deleted_at IS NULL
+          AND template_id = $2
+          AND consumed_at = $3
+          AND ABS(canonical_quantity - $4) <= 1e-6
+          AND updated_at >= floor(extract(epoch from clock_timestamp()) * 1000)::bigint - $5
+          AND NOT (id = ANY($6))
+        ORDER BY updated_at DESC, id ASC
+        LIMIT 1
+        "#,
+    )
+    .bind(user_id)
+    .bind(template_id)
+    .bind(consumed_at)
+    .bind(canonical_quantity)
+    .bind(RECENT_DUPLICATE_MEAL_LOG_WINDOW_MS)
+    .bind(exclude_log_ids)
+    .fetch_optional(&mut **tx)
+    .await?;
+
+    Ok(row.map(|row| RecentDuplicateMealLog {
+        existing_log_id: row.id,
+        food_id: row.template_id,
+        food_name: row.name_snapshot,
+        consumed_at: row.consumed_at,
+        canonical_quantity: row.canonical_quantity,
+        updated_at: row.updated_at,
+    }))
 }
 
 async fn get_mcp_receipt_in_tx(
@@ -5002,7 +5134,7 @@ mod copy_tests {
         let op_omitted = Uuid::new_v4();
         let initial_calls = Arc::new(AtomicUsize::new(0));
         let initial_calls_clone = Arc::clone(&initial_calls);
-        let (first, created) = db
+        let CreateMcpConsumptionOutcome::Logged(first) = db
             .sync
             .create_mcp_consumption_with_hooks(
                 user.id,
@@ -5018,14 +5150,16 @@ mod copy_tests {
                 false,
             )
             .await
-            .unwrap();
-        assert!(created);
+            .unwrap()
+        else {
+            panic!("expected Logged outcome on initial omitted-time log");
+        };
         assert_eq!(initial_calls.load(Ordering::SeqCst), 1);
 
         // Replay across a Santiago minute and day boundary: now resolver MUST NOT be called.
         let replay_calls = Arc::new(AtomicUsize::new(0));
         let replay_calls_clone = Arc::clone(&replay_calls);
-        let (replay, created) = db
+        let CreateMcpConsumptionOutcome::AlreadyLogged(replay) = db
             .sync
             .create_mcp_consumption_with_hooks(
                 user.id,
@@ -5041,8 +5175,10 @@ mod copy_tests {
                 false,
             )
             .await
-            .unwrap();
-        assert!(!created);
+            .unwrap()
+        else {
+            panic!("expected AlreadyLogged outcome on replay");
+        };
         assert_eq!(replay_calls.load(Ordering::SeqCst), 0);
         assert_eq!(replay.consumed_at, first.consumed_at);
         assert_eq!(replay.updated_at, first.updated_at);
@@ -5066,7 +5202,7 @@ mod copy_tests {
 
         // Reverse direction: Explicit committed first, Omitted replay -> Conflict.
         let op_explicit = Uuid::new_v4();
-        let (_, created) = db
+        let outcome = db
             .sync
             .create_mcp_consumption(
                 user.id,
@@ -5081,7 +5217,7 @@ mod copy_tests {
             )
             .await
             .unwrap();
-        assert!(created);
+        assert!(matches!(outcome, CreateMcpConsumptionOutcome::Logged(_)));
 
         let omitted_conflict = db
             .sync
@@ -5199,7 +5335,7 @@ mod copy_tests {
         .unwrap();
         assert_eq!((log_count, receipt_count), (0, 0));
 
-        let (log, created) = db
+        let CreateMcpConsumptionOutcome::Logged(log) = db
             .sync
             .create_mcp_consumption(
                 user.id,
@@ -5210,8 +5346,10 @@ mod copy_tests {
                 &explicit,
             )
             .await
-            .unwrap();
-        assert!(created);
+            .unwrap()
+        else {
+            panic!("expected Logged outcome after rollback retry");
+        };
         assert_eq!(log.id, rollback_log_id);
 
         // 3. Concurrent identical create_mcp_food calls over independent connections converge.
@@ -5258,10 +5396,10 @@ mod copy_tests {
             ),
         );
         match (log_a, log_b) {
-            (Ok((winner, true)), Err(AppError::Conflict(_))) => {
+            (Ok(CreateMcpConsumptionOutcome::Logged(winner)), Err(AppError::Conflict(_))) => {
                 assert_eq!(winner.canonical_quantity, 100.0);
             }
-            (Err(AppError::Conflict(_)), Ok((winner, true))) => {
+            (Err(AppError::Conflict(_)), Ok(CreateMcpConsumptionOutcome::Logged(winner))) => {
                 assert_eq!(winner.canonical_quantity, 200.0);
             }
             other => panic!("expected one winner and one conflict, got {other:?}"),
@@ -6550,7 +6688,7 @@ mod copy_tests {
         assert!(user_b_outcome.committed_fresh);
         assert_eq!(user_b_outcome.result.items[0].food_id, foreign_food_id);
 
-        // AC-4: Distinct operationIds can log the same existing-food meal independently.
+        // AC-4: Distinct operationIds can log the same existing-food meal independently at distinct times.
         let existing_only = vec![LogMealItemInput::Existing {
             food_id: existing_id,
             quantity: 100.0,
@@ -6573,7 +6711,7 @@ mod copy_tests {
                 user_a.id,
                 Uuid::new_v4(),
                 "2026-04-17",
-                "09:00",
+                "09:05",
                 &existing_only,
             )
             .await
@@ -6999,6 +7137,297 @@ mod copy_tests {
             .unwrap()
             .unwrap();
         assert!(!already_deleted);
+
+        cleanup_identity_test_database(&db, &schema).await;
+    }
+
+    #[tokio::test]
+    async fn mcp_recent_duplicate_meal_log_guard_and_concurrency_postgres() {
+        use crate::connectors::user::NewUser;
+
+        let Some((db, schema)) = isolated_identity_test_database().await else {
+            return;
+        };
+        let user = db
+            .user
+            .provision_identity(
+                "https://issuer.example.invalid",
+                "mcp-recent-dup-user",
+                &NewUser {
+                    email: "mcp-recent-dup@example.invalid".into(),
+                    name: None,
+                    given_name: None,
+                    family_name: None,
+                    picture: None,
+                },
+            )
+            .await
+            .unwrap();
+
+        let damasco_details = FoodDetails {
+            schema_version: FOOD_SCHEMA_VERSION,
+            canonical_unit: CanonicalUnit::G,
+            nutrition_per100: NutritionValues {
+                calories: 48.0,
+                protein: 1.4,
+                carbs: 11.1,
+                fat: 0.4,
+                fiber: Some(2.0),
+                sodium_mg: Some(1.0),
+                cholesterol_mg: Some(0.0),
+                extended_nutrition: BTreeMap::new(),
+            },
+            portions: vec![PortionDefinition {
+                id: "unit-small".into(),
+                name: "Unidad chica".into(),
+                portion_quantity: 1.0,
+                canonical_quantity: 35.0,
+            }],
+            chilean_seals: vec![],
+            brand: None,
+            category: Some("Frutas".into()),
+            typical_time: None,
+        };
+
+        // 1. First log_meal(kind=new) commits Damasco + meal_log.
+        let op1 = Uuid::new_v4();
+        let first = db
+            .sync
+            .log_mcp_meal(
+                user.id,
+                op1,
+                "2026-12-15",
+                "12:00",
+                &[LogMealItemInput::New {
+                    name: "Damasco".into(),
+                    details: damasco_details.clone(),
+                    quantity: 6.0,
+                    portion_id: Some("unit-small".into()),
+                }],
+            )
+            .await
+            .unwrap();
+        assert!(first.committed_fresh);
+        let food_id = first.result.items[0].food_id;
+        let first_log_id = first.result.items[0].log_id;
+
+        // Exact operationId replay still returns idempotent success.
+        let replay = db
+            .sync
+            .log_mcp_meal(
+                user.id,
+                op1,
+                "2026-12-15",
+                "12:00",
+                &[LogMealItemInput::New {
+                    name: "Damasco".into(),
+                    details: damasco_details.clone(),
+                    quantity: 6.0,
+                    portion_id: Some("unit-small".into()),
+                }],
+            )
+            .await
+            .unwrap();
+        assert!(!replay.committed_fresh);
+        assert_eq!(replay.result.items[0].log_id, first_log_id);
+
+        // 2. Retrying with kind=existing and a NEW operationId within 120s is rejected atomically
+        //    (even when mixed with a New item, leaving zero partial writes).
+        let op2 = Uuid::new_v4();
+        let dup_err = db
+            .sync
+            .log_mcp_meal(
+                user.id,
+                op2,
+                "2026-12-15",
+                "12:00",
+                &[
+                    LogMealItemInput::New {
+                        name: "Should Rollback".into(),
+                        details: damasco_details.clone(),
+                        quantity: 100.0,
+                        portion_id: None,
+                    },
+                    LogMealItemInput::Existing {
+                        food_id,
+                        quantity: 6.0,
+                        portion_id: Some("unit-small".into()),
+                    },
+                ],
+            )
+            .await
+            .unwrap_err();
+        match dup_err {
+            LogMealError::RecentDuplicateMealLog {
+                item_index,
+                duplicate,
+            } => {
+                assert_eq!(item_index, 1);
+                assert_eq!(duplicate.existing_log_id, first_log_id);
+                assert_eq!(duplicate.food_id, food_id);
+                assert!((duplicate.canonical_quantity - 210.0).abs() <= 1e-6);
+            }
+            other => panic!("expected RecentDuplicateMealLog, got {other:?}"),
+        }
+        let rolled_back_foods: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM meal_templates WHERE user_id = $1 AND name = 'Should Rollback'",
+        )
+        .bind(user.id)
+        .fetch_one(&db.sync.pool)
+        .await
+        .unwrap();
+        assert_eq!(rolled_back_foods, 0);
+
+        // 3. Different quantity or different time succeeds.
+        let diff_qty = db
+            .sync
+            .log_mcp_meal(
+                user.id,
+                Uuid::new_v4(),
+                "2026-12-15",
+                "12:00",
+                &[LogMealItemInput::Existing {
+                    food_id,
+                    quantity: 3.0,
+                    portion_id: Some("unit-small".into()),
+                }],
+            )
+            .await
+            .unwrap();
+        assert!(diff_qty.committed_fresh);
+
+        // 4. Intra-batch duplicate existing items in the SAME log_meal are NOT self-blocked.
+        let intra = db
+            .sync
+            .log_mcp_meal(
+                user.id,
+                Uuid::new_v4(),
+                "2026-12-15",
+                "13:00",
+                &[
+                    LogMealItemInput::Existing {
+                        food_id,
+                        quantity: 2.0,
+                        portion_id: Some("unit-small".into()),
+                    },
+                    LogMealItemInput::Existing {
+                        food_id,
+                        quantity: 2.0,
+                        portion_id: Some("unit-small".into()),
+                    },
+                ],
+            )
+            .await
+            .unwrap();
+        assert!(intra.committed_fresh);
+        assert_eq!(intra.result.items.len(), 2);
+
+        // 5. Concurrent log_meal(kind=existing) with distinct operationIds: 1 commits, 1 conflicts.
+        let concurrent_items_a = [LogMealItemInput::Existing {
+            food_id,
+            quantity: 4.0,
+            portion_id: Some("unit-small".into()),
+        }];
+        let concurrent_items_b = [LogMealItemInput::Existing {
+            food_id,
+            quantity: 4.0,
+            portion_id: Some("unit-small".into()),
+        }];
+        let (c1, c2) = tokio::join!(
+            db.sync.log_mcp_meal(
+                user.id,
+                Uuid::new_v4(),
+                "2026-12-15",
+                "15:00",
+                &concurrent_items_a,
+            ),
+            db.sync.log_mcp_meal(
+                user.id,
+                Uuid::new_v4(),
+                "2026-12-15",
+                "15:00",
+                &concurrent_items_b,
+            ),
+        );
+        match (c1, c2) {
+            (Ok(ok), Err(LogMealError::RecentDuplicateMealLog { duplicate, .. }))
+            | (Err(LogMealError::RecentDuplicateMealLog { duplicate, .. }), Ok(ok)) => {
+                assert!(ok.committed_fresh);
+                assert_eq!(duplicate.existing_log_id, ok.result.items[0].log_id);
+            }
+            other => panic!("expected one commit and one RecentDuplicateMealLog, got {other:?}"),
+        }
+
+        // 6. Concurrent log_food with distinct operationIds: 1 Logged, 1 RecentDuplicate.
+        let explicit_16 = LogFoodTimeIntent::Explicit {
+            date: "2026-12-15".into(),
+            time: "16:00".into(),
+        };
+        let (f1, f2) = tokio::join!(
+            db.sync.create_mcp_consumption(
+                user.id,
+                Uuid::new_v4(),
+                food_id,
+                100.0,
+                None,
+                &explicit_16,
+            ),
+            db.sync.create_mcp_consumption(
+                user.id,
+                Uuid::new_v4(),
+                food_id,
+                100.0,
+                None,
+                &explicit_16,
+            ),
+        );
+        let log_food_winner_id = match (f1.unwrap(), f2.unwrap()) {
+            (
+                CreateMcpConsumptionOutcome::Logged(log),
+                CreateMcpConsumptionOutcome::RecentDuplicate(dup),
+            )
+            | (
+                CreateMcpConsumptionOutcome::RecentDuplicate(dup),
+                CreateMcpConsumptionOutcome::Logged(log),
+            ) => {
+                assert_eq!(dup.existing_log_id, log.id);
+                log.id
+            }
+            other => panic!("expected one Logged and one RecentDuplicate, got {other:?}"),
+        };
+
+        // 7. Soft-deleted prior log is allowed to be logged again.
+        sqlx::query("UPDATE meal_logs SET deleted_at = updated_at + 1 WHERE id = $1")
+            .bind(log_food_winner_id)
+            .execute(&db.sync.pool)
+            .await
+            .unwrap();
+        let after_delete = db
+            .sync
+            .create_mcp_consumption(user.id, Uuid::new_v4(), food_id, 100.0, None, &explicit_16)
+            .await
+            .unwrap();
+        let second_log_id = match after_delete {
+            CreateMcpConsumptionOutcome::Logged(log) => log.id,
+            other => panic!("expected Logged after soft delete, got {other:?}"),
+        };
+
+        // 8. Prior log older than 120s is allowed to be logged again.
+        sqlx::query("UPDATE meal_logs SET updated_at = updated_at - $2 WHERE id = $1")
+            .bind(second_log_id)
+            .bind(RECENT_DUPLICATE_MEAL_LOG_WINDOW_MS + 5_000)
+            .execute(&db.sync.pool)
+            .await
+            .unwrap();
+        let after_window = db
+            .sync
+            .create_mcp_consumption(user.id, Uuid::new_v4(), food_id, 100.0, None, &explicit_16)
+            .await
+            .unwrap();
+        assert!(matches!(
+            after_window,
+            CreateMcpConsumptionOutcome::Logged(_)
+        ));
 
         cleanup_identity_test_database(&db, &schema).await;
     }
