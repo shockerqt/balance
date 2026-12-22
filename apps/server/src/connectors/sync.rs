@@ -2662,14 +2662,14 @@ impl SyncDatasource {
             return Ok(CreateMcpConsumptionOutcome::AlreadyLogged(consumption));
         }
 
+        let is_automatic_time = matches!(time_intent, LogFoodTimeIntent::Omitted);
         // Acyclic lock ordering:
         // 1. mcp_receipt advisory lock
-        // 2. mcp_food_log advisory lock for (user_id, template_id)
-        // 3. FOR SHARE row lock on meal_templates
-        lock_mcp_food_log_key(&mut tx, user_id, template_id).await?;
-        #[cfg(test)]
-        if let Some(hook) = after_food_log_lock {
-            hook.await;
+        // 2. mcp_food_log_auto advisory lock for (user_id, template_id) [automatic-time only]
+        // 3. mcp_food_log_slot advisory lock for (user_id, template_id, consumed_at)
+        // 4. FOR SHARE row lock on meal_templates
+        if is_automatic_time {
+            lock_mcp_food_log_auto_key(&mut tx, user_id, template_id).await?;
         }
 
         let consumed_at = match explicit_consumed_at {
@@ -2682,6 +2682,11 @@ impl SyncDatasource {
                 local_datetime_to_epoch_in_tx(&mut tx, &date, &time).await?
             }
         };
+        lock_mcp_food_log_slot_key(&mut tx, user_id, template_id, consumed_at).await?;
+        #[cfg(test)]
+        if let Some(hook) = after_food_log_lock {
+            hook.await;
+        }
 
         let template = get_food_template_in_tx(&mut tx, user_id, template_id)
             .await?
@@ -2706,7 +2711,7 @@ impl SyncDatasource {
             template_id,
             consumed_at,
             canonical_quantity,
-            matches!(time_intent, LogFoodTimeIntent::Omitted),
+            is_automatic_time,
             confirm_duplicate_of_log_id,
             now_ms,
             &[operation_id],
@@ -2943,7 +2948,7 @@ impl SyncDatasource {
         // Acyclic lock ordering:
         // 1. mcp_receipt advisory lock
         // 2. sorted distinct personal_food_create advisory locks for all New items
-        // 3. sorted distinct mcp_food_log advisory locks for all Existing items
+        // 3. sorted distinct mcp_food_log_slot advisory locks for all Existing items
         // 4. FOR SHARE row locks on Existing meal_templates
         lock_mcp_receipt_key(&mut tx, user_id, McpToolKind::LogMeal, operation_id)
             .await
@@ -3016,6 +3021,9 @@ impl SyncDatasource {
             hook.await;
         }
 
+        let consumed_at = local_datetime_to_epoch_in_tx(&mut tx, date, time)
+            .await
+            .map_err(|err| LogMealError::from_app_error(err, None))?;
         let food_log_lock_keys: std::collections::BTreeSet<Uuid> = intent
             .items
             .iter()
@@ -3025,7 +3033,7 @@ impl SyncDatasource {
             })
             .collect();
         for food_id in &food_log_lock_keys {
-            lock_mcp_food_log_key(&mut tx, user_id, *food_id)
+            lock_mcp_food_log_slot_key(&mut tx, user_id, *food_id, consumed_at)
                 .await
                 .map_err(|err| LogMealError::from_app_error(err, None))?;
         }
@@ -3033,10 +3041,6 @@ impl SyncDatasource {
         if let Some(hook) = after_food_log_lock {
             hook.await;
         }
-
-        let consumed_at = local_datetime_to_epoch_in_tx(&mut tx, date, time)
-            .await
-            .map_err(|err| LogMealError::from_app_error(err, None))?;
         let now_ms = {
             #[cfg(test)]
             {
@@ -3836,16 +3840,36 @@ async fn lock_mcp_receipt_key(
     Ok(())
 }
 
-async fn lock_mcp_food_log_key(
+async fn lock_mcp_food_log_auto_key(
     tx: &mut Transaction<'_, Postgres>,
     user_id: i32,
     template_id: Uuid,
 ) -> Result<(), AppError> {
     // 64-bit hash via hashtextextended; rare collisions between unrelated keys
     // only serialize those two transactions without affecting correctness.
-    // Keyed by (user_id, template_id) so concurrent automatic-time retries on
-    // opposite sides of a minute or midnight boundary serialize deterministically.
-    let key = format!("mcp_food_log:{user_id}:{template_id}");
+    // Keyed by (user_id, template_id) for automatic-time log_food calls so
+    // concurrent retries on opposite sides of a minute or midnight boundary
+    // serialize deterministically without serializing explicit-time calls at
+    // distinct schedules.
+    let key = format!("mcp_food_log_auto:{user_id}:{template_id}");
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(key)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
+async fn lock_mcp_food_log_slot_key(
+    tx: &mut Transaction<'_, Postgres>,
+    user_id: i32,
+    template_id: Uuid,
+    consumed_at: i64,
+) -> Result<(), AppError> {
+    // 64-bit hash via hashtextextended; rare collisions between unrelated keys
+    // only serialize those two transactions without affecting correctness.
+    // Keyed by (user_id, template_id, consumed_at) so same-minute explicit and
+    // automatic calls serialize while distinct explicit schedules run in parallel.
+    let key = format!("mcp_food_log_slot:{user_id}:{template_id}:{consumed_at}");
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
         .bind(key)
         .execute(&mut **tx)
