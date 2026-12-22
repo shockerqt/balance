@@ -432,6 +432,7 @@ struct LogFoodArgs {
     portion_id: Option<String>,
     date: Option<String>,
     time: Option<String>,
+    confirm_duplicate_of_log_id: Option<Uuid>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -466,6 +467,7 @@ enum LogMealItemArgs {
         food_id: Uuid,
         quantity: f64,
         portion_id: Option<String>,
+        confirm_duplicate_of_log_id: Option<Uuid>,
     },
     #[serde(rename_all = "camelCase")]
     New {
@@ -829,12 +831,12 @@ fn recent_duplicate_meal_log_outcome(
 ) -> ToolCallOutcome {
     let message = match item_index {
         Some(index) => format!(
-            "El elemento {index} coincide con un consumo idéntico de \"{}\" recién registrado (existingLogId: {}). Consulta get_daily_log para verificar si la comida ya fue guardada por un intento anterior antes de volver a registrar.",
-            duplicate.food_name, duplicate.existing_log_id
+            "El elemento {index} coincide con un consumo idéntico de \"{}\" recién registrado (existingLogId: {}). Consulta get_daily_log para verificar si la comida ya fue guardada por un intento anterior. Si el usuario confirma explícitamente que quiere registrar una segunda porción idéntica, reintenta con un nuevo operationId y confirmDuplicateOfLogId igual a {}.",
+            duplicate.food_name, duplicate.existing_log_id, duplicate.existing_log_id
         ),
         None => format!(
-            "Ya existe un consumo idéntico de \"{}\" recién registrado (existingLogId: {}). Consulta get_daily_log para verificar si ya fue guardado por un intento anterior antes de volver a registrar.",
-            duplicate.food_name, duplicate.existing_log_id
+            "Ya existe un consumo idéntico de \"{}\" recién registrado (existingLogId: {}). Consulta get_daily_log para verificar si ya fue guardado por un intento anterior. Si el usuario confirma explícitamente que quiere registrar una segunda porción idéntica, reintenta con un nuevo operationId y confirmDuplicateOfLogId igual a {}.",
+            duplicate.food_name, duplicate.existing_log_id, duplicate.existing_log_id
         ),
     };
     let mut error = json!({
@@ -845,6 +847,7 @@ fn recent_duplicate_meal_log_outcome(
         "foodId": duplicate.food_id,
         "consumedAt": duplicate.consumed_at,
         "canonicalQuantity": duplicate.canonical_quantity,
+        "createdAt": duplicate.created_at,
         "updatedAt": duplicate.updated_at,
     });
     if let Some(index) = item_index
@@ -1205,6 +1208,7 @@ async fn call_tool(
                     args.quantity,
                     args.portion_id.as_deref(),
                     &time_intent,
+                    args.confirm_duplicate_of_log_id,
                 )
                 .await?;
             match outcome {
@@ -1260,6 +1264,7 @@ async fn call_tool(
                         food_id,
                         quantity,
                         portion_id,
+                        confirm_duplicate_of_log_id,
                     } => {
                         if let Err(AppError::BadRequest(message)) = validate_quantity(quantity) {
                             return Ok(log_meal_item_error(
@@ -1283,6 +1288,7 @@ async fn call_tool(
                             food_id,
                             quantity,
                             portion_id,
+                            confirm_duplicate_of_log_id,
                         });
                     }
                     LogMealItemArgs::New {
@@ -2489,7 +2495,7 @@ pub(crate) fn tool_definitions() -> Value {
         {
             "name": "log_food",
             "title": "Registrar consumo",
-            "description": "Registra un consumo de un foodId opaco elegido inequívocamente. Sin portionId, quantity se expresa en la unidad canónica del alimento (g o ml). Con portionId, quantity cuenta unidades de esa conversión. Si 2 unidades equivalen a 60 g, quantity de 1 registra 30 g. Omite date y time para registrar la fecha y hora actuales de Santiago; ambos deben enviarse juntos cuando son explícitos. Genera un operationId UUID nuevo en tiempo de ejecución para cada registro nuevo y conserva exactamente el mismo operationId y los mismos argumentos (incluido si omitiste o enviaste date y time) al reintentar tras una respuesta perdida. Si reutilizas un operationId con otros argumentos o tras editar o eliminar el consumo, o si ya existe un consumo idéntico recién registrado (reason \"recentDuplicateMealLog\"), devolverá conflict: consulta get_daily_log antes de confirmar un nuevo registro con un nuevo operationId.",
+            "description": "Registra un consumo de un foodId opaco elegido inequívocamente. Sin portionId, quantity se expresa en la unidad canónica del alimento (g o ml). Con portionId, quantity cuenta unidades de esa conversión. Si 2 unidades equivalen a 60 g, quantity de 1 registra 30 g. Omite date y time para registrar la fecha y hora actuales de Santiago; ambos deben enviarse juntos cuando son explícitos. Genera un operationId UUID nuevo en tiempo de ejecución para cada registro nuevo y conserva exactamente el mismo operationId y los mismos argumentos (incluido si omitiste o enviaste date y time, y confirmDuplicateOfLogId si lo enviaste) al reintentar tras una respuesta perdida. Los reintentos con hora automática dentro de 120 segundos para el mismo alimento y cantidad canónica se detectan incluso al cruzar un cambio de minuto o medianoche y devuelven conflict con reason \"recentDuplicateMealLog\" y existingLogId. Si recibes conflict (por reutilizar operationId con otros argumentos, tras editar/eliminar el consumo o por recentDuplicateMealLog), consulta primero get_daily_log; solo si el usuario confirma explícitamente una segunda porción idéntica intencional, reintenta con un nuevo operationId y confirmDuplicateOfLogId igual al existingLogId devuelto.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -2502,7 +2508,11 @@ pub(crate) fn tool_definitions() -> Value {
                         "description": "ID opaco y sensible a mayúsculas de details.portions[].id del alimento seleccionado."
                     })),
                     "date": nullable_schema(food_date_schema()),
-                    "time": nullable_schema(time_schema())
+                    "time": nullable_schema(time_schema()),
+                    "confirmDuplicateOfLogId": nullable_schema(described_schema(
+                        uuid_schema(),
+                        "Opcional. Usar solo tras consultar get_daily_log y confirmar explícitamente con el usuario una segunda porción idéntica intencional: envía el existingLogId devuelto por recentDuplicateMealLog junto con un nuevo operationId."
+                    ))
                 },
                 "required": ["operationId", "foodId", "quantity"],
                 "allOf": food_datetime_pair_conditions(),
@@ -2516,7 +2526,7 @@ pub(crate) fn tool_definitions() -> Value {
         {
             "name": "log_meal",
             "title": "Registrar comida atómica",
-            "description": "Registra atómicamente una comida completa con entre 1 y 30 elementos en una sola transacción de PostgreSQL (máximo 32.768 bytes UTF-8 compactos en arguments), compartiendo date y time explícitos en America/Santiago (se rechazan horas locales inexistentes por cambio de horario DST). Cada elemento es kind \"existing\" (con un foodId opaco elegido inequívocamente, quantity y portionId opcional) o kind \"new\" (con food explícito confirmado con el usuario, quantity y portionId opcional). Si cualquier elemento falla o duplica un alimento personal existente, toda la transacción se revierte sin escrituras parciales. Ante conflict con reason \"duplicatePersonalFood\" o \"recentDuplicateMealLog\", consulta primero get_daily_log por si un intento previo ya guardó la comida antes de reintentar con kind \"existing\" y un nuevo operationId. Genera un operationId UUID nuevo en tiempo de ejecución para cada comida nueva y conserva exactamente el mismo operationId y los mismos argumentos (incluido el orden de items) al reintentar tras una respuesta perdida; reutilizar el operationId con argumentos distintos devuelve conflict.",
+            "description": "Registra atómicamente una comida completa con entre 1 y 30 elementos en una sola transacción de PostgreSQL (máximo 32.768 bytes UTF-8 compactos en arguments), compartiendo date y time explícitos en America/Santiago (se rechazan horas locales inexistentes por cambio de horario DST). Cada elemento es kind \"existing\" (con un foodId opaco elegido inequívocamente, quantity, portionId opcional y confirmDuplicateOfLogId opcional) o kind \"new\" (con food explícito confirmado con el usuario, quantity y portionId opcional). Si cualquier elemento falla o duplica un alimento personal existente, toda la transacción se revierte sin escrituras parciales. Ante conflict con reason \"duplicatePersonalFood\" o \"recentDuplicateMealLog\", consulta primero get_daily_log por si un intento previo ya guardó la comida. Si el usuario confirma explícitamente una segunda porción idéntica intencional de un elemento existente tras recentDuplicateMealLog, reintenta con un nuevo operationId enviando confirmDuplicateOfLogId igual al existingLogId devuelto en ese elemento. Genera un operationId UUID nuevo en tiempo de ejecución para cada comida nueva y conserva exactamente el mismo operationId y los mismos argumentos (incluido el orden de items y cualquier confirmDuplicateOfLogId) al reintentar tras una respuesta perdida; reutilizar el operationId con argumentos distintos devuelve conflict.",
             "inputSchema": log_meal_input_schema(),
             "outputSchema": log_meal_output_schema(),
             "securitySchemes": auth,
@@ -2944,7 +2954,11 @@ fn log_meal_input_schema() -> Value {
             "kind": { "type": "string", "const": "existing" },
             "foodId": uuid_schema(),
             "quantity": described_schema(positive_number_schema(), LOG_QUANTITY_DESCRIPTION),
-            "portionId": portion_id_schema
+            "portionId": portion_id_schema,
+            "confirmDuplicateOfLogId": nullable_schema(described_schema(
+                uuid_schema(),
+                "Opcional. Usar solo tras consultar get_daily_log y confirmar explícitamente con el usuario una segunda porción idéntica intencional: envía el existingLogId devuelto por recentDuplicateMealLog junto con un nuevo operationId."
+            ))
         },
         "required": ["kind", "foodId", "quantity"],
         "additionalProperties": false
@@ -8145,6 +8159,7 @@ mod tests {
                     date: "2026-08-10".into(),
                     time: "15:00".into(),
                 },
+                None,
             )
             .await
             .unwrap();
@@ -10233,14 +10248,296 @@ mod tests {
             first_log_id
         );
         assert!(
-            dup_log_food["structuredContent"]["error"]["message"]
+            dup_log_food["structuredContent"]["error"]["createdAt"]
+                .as_i64()
+                .is_some()
+        );
+        assert!(
+            dup_log_food["structuredContent"]["error"]["updatedAt"]
+                .as_i64()
+                .is_some()
+        );
+        let dup_log_food_msg = dup_log_food["structuredContent"]["error"]["message"]
+            .as_str()
+            .unwrap();
+        assert!(dup_log_food_msg.contains("get_daily_log"));
+        assert!(dup_log_food_msg.contains("confirmDuplicateOfLogId"));
+        assert_no_invalidation(&mut events);
+
+        // 6. Confirmed repeat via log_food with confirmDuplicateOfLogId succeeds, emits mealLogs,
+        //    replays idempotently with 0 invalidations, and rejects stale confirmation retry with new operationId.
+        let confirmed_food_op = Uuid::new_v4();
+        let confirmed_food_args = json!({
+            "operationId": confirmed_food_op,
+            "foodId": food_id,
+            "quantity": 6.0,
+            "portionId": "unit-small",
+            "date": "2026-12-15",
+            "time": "12:00",
+            "confirmDuplicateOfLogId": first_log_id
+        });
+        let confirmed_food = fixture
+            .success("log_food", confirmed_food_args.clone())
+            .await;
+        assert_eq!(confirmed_food["status"], "logged");
+        let second_log_id = confirmed_food["log"]["id"].as_str().unwrap().to_owned();
+        assert_ne!(second_log_id, first_log_id);
+        let ev = events.try_recv().expect("expected mealLogs invalidation");
+        assert_eq!(ev.collection, "mealLogs");
+        assert_no_invalidation(&mut events);
+
+        let confirmed_food_replay = fixture.success("log_food", confirmed_food_args).await;
+        assert_eq!(confirmed_food_replay["status"], "alreadyLogged");
+        assert_eq!(confirmed_food_replay["log"]["id"], second_log_id);
+        assert_no_invalidation(&mut events);
+
+        let stale_food_retry = fixture
+            .call(
+                "log_food",
+                json!({
+                    "operationId": Uuid::new_v4(),
+                    "foodId": food_id,
+                    "quantity": 6.0,
+                    "portionId": "unit-small",
+                    "date": "2026-12-15",
+                    "time": "12:00",
+                    "confirmDuplicateOfLogId": first_log_id
+                }),
+            )
+            .await;
+        assert_eq!(stale_food_retry["isError"], true);
+        assert_eq!(
+            stale_food_retry["structuredContent"]["error"]["reason"],
+            "recentDuplicateMealLog"
+        );
+        assert_eq!(
+            stale_food_retry["structuredContent"]["error"]["existingLogId"],
+            second_log_id
+        );
+        assert_no_invalidation(&mut events);
+
+        // 7. Confirmed repeat via log_meal with confirmDuplicateOfLogId=second_log_id succeeds,
+        //    replays idempotently, rejects stale retry, and rejects invalid confirmDuplicateOfLogId with itemIndex.
+        let confirmed_meal_op = Uuid::new_v4();
+        let confirmed_meal_args = json!({
+            "operationId": confirmed_meal_op,
+            "date": "2026-12-15",
+            "time": "12:00",
+            "items": [{
+                "kind": "existing",
+                "foodId": food_id,
+                "quantity": 6.0,
+                "portionId": "unit-small",
+                "confirmDuplicateOfLogId": second_log_id
+            }]
+        });
+        let confirmed_meal = fixture
+            .success("log_meal", confirmed_meal_args.clone())
+            .await;
+        assert_eq!(confirmed_meal["status"], "committed");
+        let third_log_id = confirmed_meal["items"][0]["logId"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert_ne!(third_log_id, second_log_id);
+        let ev = events.try_recv().expect("expected mealLogs invalidation");
+        assert_eq!(ev.collection, "mealLogs");
+        assert_no_invalidation(&mut events);
+
+        let confirmed_meal_replay = fixture.success("log_meal", confirmed_meal_args).await;
+        assert_eq!(confirmed_meal_replay, confirmed_meal);
+        assert_no_invalidation(&mut events);
+
+        let stale_meal_retry = fixture
+            .call(
+                "log_meal",
+                json!({
+                    "operationId": Uuid::new_v4(),
+                    "date": "2026-12-15",
+                    "time": "12:00",
+                    "items": [{
+                        "kind": "existing",
+                        "foodId": food_id,
+                        "quantity": 6.0,
+                        "portionId": "unit-small",
+                        "confirmDuplicateOfLogId": second_log_id
+                    }]
+                }),
+            )
+            .await;
+        assert_eq!(stale_meal_retry["isError"], true);
+        assert_eq!(
+            stale_meal_retry["structuredContent"]["error"]["reason"],
+            "recentDuplicateMealLog"
+        );
+        assert_eq!(
+            stale_meal_retry["structuredContent"]["error"]["existingLogId"],
+            third_log_id
+        );
+        assert_eq!(
+            stale_meal_retry["structuredContent"]["error"]["itemIndex"],
+            0
+        );
+        assert_no_invalidation(&mut events);
+
+        let invalid_meal_confirm = fixture
+            .call(
+                "log_meal",
+                json!({
+                    "operationId": Uuid::new_v4(),
+                    "date": "2026-12-15",
+                    "time": "12:00",
+                    "items": [{
+                        "kind": "existing",
+                        "foodId": food_id,
+                        "quantity": 6.0,
+                        "portionId": "unit-small",
+                        "confirmDuplicateOfLogId": Uuid::new_v4()
+                    }]
+                }),
+            )
+            .await;
+        assert_eq!(invalid_meal_confirm["isError"], true);
+        assert_eq!(
+            invalid_meal_confirm["structuredContent"]["error"]["code"],
+            "conflict"
+        );
+        assert_eq!(
+            invalid_meal_confirm["structuredContent"]["error"]["itemIndex"],
+            0
+        );
+        assert!(
+            invalid_meal_confirm["structuredContent"]["error"]["message"]
                 .as_str()
                 .unwrap()
-                .contains("get_daily_log")
+                .contains("confirmDuplicateOfLogId")
         );
         assert_no_invalidation(&mut events);
 
         cleanup_identity_test_database(&fixture.db, &schema).await;
+    }
+
+    #[test]
+    fn bal120_log_food_and_log_meal_confirm_duplicate_schema_and_descriptions() {
+        let tools = tool_definitions();
+        let tools_arr = tools.as_array().unwrap();
+        let log_food = tools_arr
+            .iter()
+            .find(|t| t["name"] == "log_food")
+            .expect("log_food must exist");
+        let log_meal = tools_arr
+            .iter()
+            .find(|t| t["name"] == "log_meal")
+            .expect("log_meal must exist");
+
+        let log_food_desc = log_food["description"].as_str().unwrap();
+        assert!(log_food_desc.contains("120 segundos"));
+        assert!(log_food_desc.contains("recentDuplicateMealLog"));
+        assert!(log_food_desc.contains("get_daily_log"));
+        assert!(log_food_desc.contains("confirmDuplicateOfLogId"));
+
+        let log_meal_desc = log_meal["description"].as_str().unwrap();
+        assert!(log_meal_desc.contains("recentDuplicateMealLog"));
+        assert!(log_meal_desc.contains("get_daily_log"));
+        assert!(log_meal_desc.contains("confirmDuplicateOfLogId"));
+
+        let log_food_validator = validator(&log_food["inputSchema"], true);
+        let log_meal_validator = validator(&log_meal["inputSchema"], true);
+
+        let op = Uuid::new_v4();
+        let food_id = Uuid::new_v4();
+        let existing_log_id = Uuid::new_v4();
+
+        // log_food accepts omitted, null, and UUID confirmDuplicateOfLogId; rejects invalid UUID and snake_case.
+        assert_valid(
+            &log_food_validator,
+            &json!({
+                "operationId": op,
+                "foodId": food_id,
+                "quantity": 100.0,
+                "confirmDuplicateOfLogId": existing_log_id
+            }),
+        );
+        assert_valid(
+            &log_food_validator,
+            &json!({
+                "operationId": op,
+                "foodId": food_id,
+                "quantity": 100.0,
+                "confirmDuplicateOfLogId": null
+            }),
+        );
+        assert!(!log_food_validator.is_valid(&json!({
+            "operationId": op,
+            "foodId": food_id,
+            "quantity": 100.0,
+            "confirmDuplicateOfLogId": "not-a-uuid"
+        })));
+        assert!(!log_food_validator.is_valid(&json!({
+            "operationId": op,
+            "foodId": food_id,
+            "quantity": 100.0,
+            "confirm_duplicate_of_log_id": existing_log_id
+        })));
+
+        // log_meal accepts confirmDuplicateOfLogId on kind="existing" (UUID or null), rejects on kind="new" and top-level.
+        assert_valid(
+            &log_meal_validator,
+            &json!({
+                "operationId": op,
+                "date": "2026-12-15",
+                "time": "12:00",
+                "items": [{
+                    "kind": "existing",
+                    "foodId": food_id,
+                    "quantity": 100.0,
+                    "confirmDuplicateOfLogId": existing_log_id
+                }]
+            }),
+        );
+        assert_valid(
+            &log_meal_validator,
+            &json!({
+                "operationId": op,
+                "date": "2026-12-15",
+                "time": "12:00",
+                "items": [{
+                    "kind": "existing",
+                    "foodId": food_id,
+                    "quantity": 100.0,
+                    "confirmDuplicateOfLogId": null
+                }]
+            }),
+        );
+        assert!(!log_meal_validator.is_valid(&json!({
+            "operationId": op,
+            "date": "2026-12-15",
+            "time": "12:00",
+            "confirmDuplicateOfLogId": existing_log_id,
+            "items": [{
+                "kind": "existing",
+                "foodId": food_id,
+                "quantity": 100.0
+            }]
+        })));
+        assert!(!log_meal_validator.is_valid(&json!({
+            "operationId": op,
+            "date": "2026-12-15",
+            "time": "12:00",
+            "items": [{
+                "kind": "new",
+                "food": {
+                    "name": "Pan Nuevo",
+                    "canonicalUnit": "g",
+                    "calories": 250.0,
+                    "protein": 9.0,
+                    "carbs": 48.0,
+                    "fat": 3.0
+                },
+                "quantity": 100.0,
+                "confirmDuplicateOfLogId": existing_log_id
+            }]
+        })));
     }
 }
 
