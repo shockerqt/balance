@@ -117,6 +117,23 @@ los IDs de porciones.
 | `set_weight` | Requiere seguimiento de peso. Guarda un valor por fecha de Santiago, entre 1 y 500 kg, con hasta un decimal. Repetir el mismo valor en la misma fecha es idempotente. Para restaurar un peso, usa `set_weight` con el valor y la fecha originales. |
 | `delete_weight_log` | Requiere seguimiento de peso y confirmar la fecha que se va a borrar. Omite `date` solo para operar sobre hoy. `deleted` indica que se borró la medición y `alreadyDeleted` que ya estaba borrada. Si la solicitud se reintenta, fija la misma fecha de Santiago. |
 
+### Nutrición extendida
+
+En `create_food` y en `items[].food` de `log_meal` para alimentos nuevos, agrega
+`extendedNutrition` junto a `calories`. Usa cantidades por 100 g o 100 ml según
+`canonicalUnit`. Los sufijos `G`, `Mg` y `Mcg` indican gramos, miligramos y
+microgramos. Consulta las claves admitidas en `tools/list`. Por ejemplo,
+
+```json
+{"extendedNutrition":{"vitaminB12Mcg":2,"ironMg":4,"leucineG":1}}
+```
+
+En `update_food`, envía `foodId` y solo los nutrientes que quieras cambiar.
+Con `{"extendedNutrition":{"ironMg":0,"leucineG":null}}` se guarda cero hierro,
+se borra el dato de leucina y se conserva la B12. Los consumos previos
+mantienen los valores originales. Para leer el detalle en el catálogo o por
+consumo, pasa `includeExtendedNutrition: true` a `search_foods` o `get_daily_log`.
+
 ### Búsqueda en el catálogo
 
 El catálogo combina nombres en español e inglés y conserva su escritura al
