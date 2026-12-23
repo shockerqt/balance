@@ -197,6 +197,7 @@ pub struct PersonalFoodPatch {
     pub fiber: Option<Option<f64>>,
     pub sodium_mg: Option<Option<f64>>,
     pub cholesterol_mg: Option<Option<f64>>,
+    pub extended_nutrition: Option<BTreeMap<String, Option<f64>>>,
     pub portions: Option<Vec<PortionDefinition>>,
     pub chilean_seals: Option<Vec<String>>,
     pub brand: Option<Option<String>>,
@@ -214,6 +215,7 @@ impl PersonalFoodPatch {
             && self.fiber.is_none()
             && self.sodium_mg.is_none()
             && self.cholesterol_mg.is_none()
+            && self.extended_nutrition.is_none()
             && self.portions.is_none()
             && self.chilean_seals.is_none()
             && self.brand.is_none()
@@ -2295,6 +2297,25 @@ impl SyncDatasource {
         }
         if let Some(cholesterol_mg) = patch.cholesterol_mg {
             new_details.nutrition_per100.cholesterol_mg = cholesterol_mg;
+        }
+        if let Some(changes) = &patch.extended_nutrition {
+            if changes.is_empty() {
+                return Err(AppError::BadRequest(
+                    "extendedNutrition cannot be empty".into(),
+                ));
+            }
+            let nutrients = &mut new_details.nutrition_per100.extended_nutrition;
+            for (key, value) in changes {
+                if let Some(value) = value {
+                    nutrients.insert(key.clone(), *value);
+                } else if EXTENDED_NUTRIENT_KEYS.contains(&key.as_str()) {
+                    nutrients.remove(key);
+                } else {
+                    return Err(AppError::BadRequest(format!(
+                        "Unknown extended nutrient: {key}"
+                    )));
+                }
+            }
         }
         if let Some(portions) = &patch.portions {
             new_details.portions = portions.clone();

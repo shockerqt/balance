@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -360,6 +360,8 @@ struct CreateFoodArgs {
     sodium_mg: Option<f64>,
     cholesterol_mg: Option<f64>,
     #[serde(default)]
+    extended_nutrition: BTreeMap<String, f64>,
+    #[serde(default)]
     portions: Vec<PortionInput>,
     #[serde(default)]
     chilean_seals: Vec<String>,
@@ -406,6 +408,8 @@ struct UpdateFoodArgs {
     #[serde(default, deserialize_with = "deserialize_nullable_patch")]
     cholesterol_mg: Option<Option<f64>>,
     #[serde(default, deserialize_with = "deserialize_non_null_patch")]
+    extended_nutrition: Option<BTreeMap<String, Option<f64>>>,
+    #[serde(default, deserialize_with = "deserialize_non_null_patch")]
     portions: Option<Vec<PortionInput>>,
     #[serde(default, deserialize_with = "deserialize_non_null_patch")]
     chilean_seals: Option<Vec<String>>,
@@ -448,6 +452,8 @@ struct LogMealNewFoodArgs {
     fiber: Option<f64>,
     sodium_mg: Option<f64>,
     cholesterol_mg: Option<f64>,
+    #[serde(default)]
+    extended_nutrition: BTreeMap<String, f64>,
     #[serde(default)]
     portions: Vec<PortionInput>,
     #[serde(default)]
@@ -1001,7 +1007,7 @@ async fn call_tool(
                     fiber: args.fiber,
                     sodium_mg: args.sodium_mg,
                     cholesterol_mg: args.cholesterol_mg,
-                    extended_nutrition: Default::default(),
+                    extended_nutrition: args.extended_nutrition,
                 },
                 portions: args
                     .portions
@@ -1140,6 +1146,7 @@ async fn call_tool(
                 fiber: args.fiber,
                 sodium_mg: args.sodium_mg,
                 cholesterol_mg: args.cholesterol_mg,
+                extended_nutrition: args.extended_nutrition,
                 portions,
                 chilean_seals,
                 brand: args.brand,
@@ -1394,7 +1401,7 @@ async fn call_tool(
                                 fiber: food.fiber,
                                 sodium_mg: food.sodium_mg,
                                 cholesterol_mg: food.cholesterol_mg,
-                                extended_nutrition: Default::default(),
+                                extended_nutrition: food.extended_nutrition,
                             },
                             portions: food
                                 .portions
@@ -2852,6 +2859,7 @@ fn create_food_input_schema() -> Value {
             "fiber": nullable_schema(described_schema(non_negative_number_schema(), PER_100_DESCRIPTION)),
             "sodiumMg": nullable_schema(described_schema(non_negative_number_schema(), PER_100_DESCRIPTION)),
             "cholesterolMg": nullable_schema(described_schema(non_negative_number_schema(), PER_100_DESCRIPTION)),
+            "extendedNutrition": extended_nutrition_input_schema(),
             "portions": { "type": "array", "items": portion_schema(), "maxItems": MAX_CREATE_PORTIONS, "description": "Los IDs de las porciones deben ser únicos dentro del alimento." },
             "chileanSeals": { "type": "array", "items": { "type": "string" }, "maxItems": MAX_CREATE_SEALS },
             "brand": { "type": ["string", "null"], "maxLength": MAX_BRAND_CHARS },
@@ -2876,6 +2884,7 @@ fn update_food_input_schema() -> Value {
             "fiber": nullable_schema(described_schema(non_negative_number_schema(), PER_100_DESCRIPTION)),
             "sodiumMg": nullable_schema(described_schema(non_negative_number_schema(), PER_100_DESCRIPTION)),
             "cholesterolMg": nullable_schema(described_schema(non_negative_number_schema(), PER_100_DESCRIPTION)),
+            "extendedNutrition": described_schema(extended_nutrition_schema(true), "Cambios por nutriente por 100 g o 100 ml, en la unidad del sufijo (G, Mg o Mcg). Omite para conservar y envía null en una clave para borrarla."),
             "portions": { "type": "array", "items": portion_schema(), "maxItems": MAX_CREATE_PORTIONS, "description": "Los IDs de las porciones deben ser únicos dentro del alimento." },
             "chileanSeals": { "type": "array", "items": { "type": "string" }, "maxItems": MAX_CREATE_SEALS },
             "brand": { "type": ["string", "null"], "maxLength": MAX_BRAND_CHARS },
@@ -2929,6 +2938,7 @@ fn log_meal_new_food_schema() -> Value {
             "fiber": nullable_schema(described_schema(non_negative_number_schema(), PER_100_DESCRIPTION)),
             "sodiumMg": nullable_schema(described_schema(non_negative_number_schema(), PER_100_DESCRIPTION)),
             "cholesterolMg": nullable_schema(described_schema(non_negative_number_schema(), PER_100_DESCRIPTION)),
+            "extendedNutrition": extended_nutrition_input_schema(),
             "portions": { "type": "array", "items": portion_schema(), "maxItems": MAX_CREATE_PORTIONS, "description": "Los IDs de las porciones deben ser únicos dentro del alimento." },
             "chileanSeals": { "type": "array", "items": { "type": "string", "maxLength": MAX_CREATE_SEAL_CHARS }, "maxItems": MAX_CREATE_SEALS },
             "brand": { "type": ["string", "null"], "maxLength": MAX_BRAND_CHARS },
@@ -3237,11 +3247,36 @@ fn log_mutation_output_schema(statuses: &[&str]) -> Value {
     })
 }
 
-fn nutrition_schema() -> Value {
+fn extended_nutrition_input_schema() -> Value {
+    described_schema(
+        extended_nutrition_schema(false),
+        "Vitaminas, minerales, aminoácidos y otros nutrientes por 100 g o 100 ml. Usa la unidad del sufijo (G, Mg o Mcg). Omite los datos desconocidos.",
+    )
+}
+
+fn extended_nutrition_schema(patch: bool) -> Value {
+    let number = non_negative_number_schema();
+    let value = if patch {
+        nullable_schema(number)
+    } else {
+        number
+    };
     let extended = EXTENDED_NUTRIENT_KEYS
         .iter()
-        .map(|&name| (name.to_owned(), non_negative_number_schema()))
+        .map(|&name| (name.to_owned(), value.clone()))
         .collect::<serde_json::Map<_, _>>();
+    let mut schema = json!({
+        "type": "object",
+        "properties": extended,
+        "additionalProperties": false
+    });
+    if patch {
+        schema["minProperties"] = json!(1);
+    }
+    schema
+}
+
+fn nutrition_schema() -> Value {
     json!({
         "type": "object",
         "properties": {
@@ -3252,11 +3287,7 @@ fn nutrition_schema() -> Value {
             "fiber": non_negative_number_schema(),
             "sodiumMg": non_negative_number_schema(),
             "cholesterolMg": non_negative_number_schema(),
-            "extendedNutrition": {
-                "type": "object",
-                "properties": extended,
-                "additionalProperties": false
-            }
+            "extendedNutrition": extended_nutrition_schema(false)
         },
         "required": ["calories", "protein", "carbs", "fat"],
         "additionalProperties": false
@@ -5725,6 +5756,7 @@ mod tests {
         dispatch_food_contract(&fixture).await;
         dispatch_daily_completeness_contract(&fixture).await;
         dispatch_nutrition_overflow(&fixture).await;
+        dispatch_extended_nutrition(&fixture).await;
 
         cleanup_identity_test_database(&fixture.db, &schema).await;
     }
@@ -5857,6 +5889,55 @@ mod tests {
             assert_eq!(result["status"], status);
             assert_eq!(result["date"], date);
         }
+    }
+
+    async fn search_nutrients(fixture: &ContractFixture, name: &str) -> Value {
+        let query = json!({"query": name, "includeExtendedNutrition": true});
+        let found = fixture.success("search_foods", query).await;
+        found["foods"][0]["details"]["nutritionPer100"]["extendedNutrition"].clone()
+    }
+
+    async fn dispatch_extended_nutrition(fixture: &ContractFixture) {
+        let id = Uuid::new_v4();
+        let mut args = create_args(id);
+        let nutrients = json!({"vitaminB12Mcg": 2.0, "ironMg": 4.0, "leucineG": 1.0});
+        args["extendedNutrition"] = nutrients.clone();
+        let created = fixture.success("create_food", args.clone()).await;
+        assert_eq!(
+            created["food"]["details"]["nutritionPer100"]["extendedNutrition"],
+            nutrients
+        );
+        let day = "2024-03-18";
+        fixture.success("log_food", log_args(id, 50.0, day)).await;
+
+        for bad in [
+            json!({"ironMg": -1}),
+            json!({"typo": 1}),
+            json!({"typo": null}),
+        ] {
+            for (tool, mut input) in [
+                ("create_food", create_args(Uuid::new_v4())),
+                ("update_food", json!({"foodId": id})),
+            ] {
+                input["extendedNutrition"] = bad.clone();
+                assert!(!fixture.input[tool].is_valid(&input));
+                assert_tool_error(&fixture.call(tool, input).await, "invalid_arguments");
+            }
+        }
+        let patch = json!({"foodId": id, "extendedNutrition": {
+            "ironMg": 0, "leucineG": null, "calciumMg": 30
+        }});
+        fixture.success("update_food", patch).await;
+        assert_eq!(
+            search_nutrients(fixture, args["name"].as_str().unwrap()).await,
+            json!({"vitaminB12Mcg": 2.0, "ironMg": 0.0, "calciumMg": 30.0})
+        );
+        let query = json!({"date": day, "includeExtendedNutrition": true});
+        let history = fixture.success("get_daily_log", query).await;
+        assert_eq!(
+            history["items"][0]["nutrition"]["extendedNutrition"],
+            json!({"vitaminB12Mcg": 1.0, "ironMg": 2.0, "leucineG": 0.5})
+        );
     }
 
     async fn dispatch_create_limits(fixture: &ContractFixture) -> Uuid {
@@ -9923,6 +10004,7 @@ mod tests {
                     "kind": "new",
                     "food": {
                         "name": "Tostada Integral",
+                        "extendedNutrition": {"ironMg": 2.0},
                         "canonicalUnit": "g",
                         "calories": 250.0,
                         "protein": 9.0,
@@ -9941,8 +10023,13 @@ mod tests {
                 }
             ]
         });
+        assert_valid(&fixture.input["log_meal"], &mixed_args);
         let mixed_raw = fixture.call("log_meal", mixed_args.clone()).await;
         assert_eq!(mixed_raw["isError"], false);
+        assert_eq!(
+            search_nutrients(&fixture, "Tostada Integral").await["ironMg"],
+            2.0
+        );
         let text_block = mixed_raw["content"][0]["text"].as_str().unwrap();
         let embedded: Value = serde_json::from_str(embedded_json(text_block)).unwrap();
         assert_eq!(
@@ -9987,6 +10074,7 @@ mod tests {
                             "kind": "new",
                             "food": {
                                 "name": "tostada integral",
+                                "extendedNutrition": {"ironMg": 2.0},
                                 "canonicalUnit": "g",
                                 "calories": 250.0,
                                 "protein": 9.0,
