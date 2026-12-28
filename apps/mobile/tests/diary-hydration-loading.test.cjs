@@ -97,6 +97,8 @@ function createHarness(initialToday = '2026-11-15') {
       __esModule: true,
       default: { View: host('AnimatedView') },
       useAnimatedStyle: () => ({}),
+      useDerivedValue: read => ({ get value() { return read(); } }),
+      withTiming: value => value,
       useAnimatedReaction: () => {},
       runOnJS: fn => fn,
       useSharedValue: initial => React.useRef({ value: initial }).current,
@@ -116,12 +118,13 @@ function createHarness(initialToday = '2026-11-15') {
     },
     '@/lib/dates': dates,
     './date-strip-header': { DateStripHeader: host('DateStripHeader') },
-    './sticky-macro-header': { StickyMacroHeader: host('StickyMacroHeader') },
+    './sticky-macro-header': { COMPACT_SUMMARY_HEIGHT: 40, StickyMacroHeader: host('StickyMacroHeader') },
     './native-day-window': { NativeDayWindow: props => React.createElement('Pager', props, props.renderDay(props.dateId)) },
     './interactive-day-window': { InteractiveDayWindow: host('RingPager') },
     './legend-day-window': { LegendDayWindow: host('LegendPager') },
     './meal-group-feed': {
-      MealGroupFeed: props => React.createElement('MealGroupFeed', props, props.foods.length === 0 ? props.empty : null),
+      SUMMARY_HEIGHT: 208,
+      MealGroupFeed: props => React.createElement('MealGroupFeed', props, props.summary, props.foods.length === 0 ? props.empty : null),
     },
   };
 

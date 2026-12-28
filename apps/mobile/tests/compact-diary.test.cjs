@@ -3,13 +3,14 @@ const assert = require('node:assert/strict'), test = require('node:test');
 const root = path.resolve(__dirname, '..'), local = Module.createRequire(path.join(root, 'package.json'));
 const ts = local('typescript'), React = local('react'), renderer = local('react-test-renderer');
 global.IS_REACT_ACT_ENVIRONMENT = true;
+let fontScale = 1;
 const host = name => props => React.createElement(name, props, props.children);
 function load(reduced = false) {
   const file = path.join(root, 'src/components/meal/meal-group-feed.tsx');
   const m = new Module(file, module); m.filename = file;
   const stubs = { react: React, 'react/jsx-runtime': local('react/jsx-runtime'),
-    'react-native': { ScrollView: host('ScrollView'), TouchableOpacity: host('Touch'), View: host('View') },
-    '@legendapp/list/reanimated': { AnimatedLegendList: props => React.createElement('List', props, props.data.map((item, index) => React.createElement(React.Fragment, { key: item.key }, props.renderItem({ item, index })))) },
+    'react-native': { PixelRatio: { getFontScale: () => fontScale }, ScrollView: host('ScrollView'), TouchableOpacity: host('Touch'), View: host('View') },
+    '@legendapp/list/reanimated': { AnimatedLegendList: props => React.createElement('List', props, props.ListHeaderComponent, props.data.map((item, index) => React.createElement(React.Fragment, { key: item.key }, props.renderItem({ item, index })))) },
     'react-native-reanimated': { useReducedMotion: () => reduced },
     '@/lib/diary-clipboard': local('./src/lib/diary-clipboard.ts'),
     '@/lib/meal-groups': local('./src/lib/meal-groups.ts'),
@@ -20,39 +21,92 @@ function load(reduced = false) {
   m._compile(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, file);
   return m.exports.MealGroupFeed;
 }
-async function harness(reduced = false) {
-  let tree; const scrollOffset = { value: 0 }, calls = [];
-  await renderer.act(async () => { tree = renderer.create(React.createElement(load(reduced), {
-    foods: [], empty: React.createElement('Empty'), scrollOffset, onAddAtHour() {}, onSelectFood() {},
-  })); });
+const item = (id, time = '08:00') => ({ id, name: id, portion: '100 g', time, calories: 100, protein: 5, carbs: 10, fat: 2 });
+async function harness({ reduced = false, foods = [item('a')], initialOffset, current = true } = {}) {
+  let tree, props = { foods, initialOffset }; const calls = [], saved = [], ref = React.createRef(), native = { scroll: initialOffset ?? 0 };
+  const scrollOffset = { value: native.scroll }, maxOffset = { value: 0 }, state = { current };
+  const Feed = load(reduced), stable = { onOffsetChange: value => saved.push(value), isCurrentDay: () => state.current };
+  const element = () => React.createElement(Feed, { ...props, ...stable, ref, empty: React.createElement('Empty'), summary: React.createElement('Summary'),
+    scrollOffset, maxOffset, onAddAtHour() {}, onSelectFood() {} });
+  await renderer.act(async () => { tree = renderer.create(element()); });
   const list = () => tree.root.findByType('List');
-  list().props.ref({ scrollToOffset: options => calls.push(options) });
-  return { tree, list, calls, scrollOffset, async size(height) {
-    await renderer.act(async () => list().props.onLayout({ nativeEvent: { layout: { height: 800 } } }));
-    await renderer.act(async () => list().props.onContentSizeChange(400, height));
-  }, async release(offset) {
-    await renderer.act(async () => list().props.onMomentumScrollEnd({ nativeEvent: { contentOffset: { y: offset } } }));
-  }, async close() { await renderer.act(async () => tree.unmount()); } };
+  list().props.ref({ scrollToOffset: options => { calls.push(options); native.scroll = options.offset; }, getState: () => native });
+  return { tree, list, calls, saved, ref, scrollOffset, maxOffset, state,
+    async size(content, viewport = 800) { await renderer.act(async () => {
+      list().props.onLayout({ nativeEvent: { layout: { height: viewport } } }); list().props.onContentSizeChange(400, content);
+    }); },
+    async load() { await renderer.act(async () => list().props.onLoad()); },
+    async scroll(y) { native.scroll = y; scrollOffset.value = y; await renderer.act(async () => list().props.onScroll({ nativeEvent: { contentOffset: { y } } })); },
+    async update(next) { props = { ...props, ...next }; await renderer.act(async () => tree.update(element())); },
+    async close() { await renderer.act(async () => tree.unmount()); } };
 }
-test('fitting day reserves no runway and does not snap', async () => {
+test('the summary is the first list element; there is no snap, runway or measured React state', async () => {
   const h = await harness(); try {
-    await h.size(700); assert.equal(h.list().props.contentContainerStyle[1].paddingBottom, 16);
-    h.calls.length = 0; await h.release(60); assert.equal(h.calls.length, 0);
-    assert.equal(h.list().props.sharedValues.scrollOffset, h.scrollOffset);
+    assert.equal(h.list().findAllByType('Summary').length, 1);
+    const before = h.list().props;
+    await h.size(850); await h.load();
+    assert.equal(h.list().props, before, 'measuring does not render the feed');
+    assert.equal(h.maxOffset.value, 50);
+    assert.deepEqual(before.contentContainerStyle, { paddingBottom: 16 });
+    for (const prop of ['scrollEnabled', 'onScrollEndDrag', 'onMomentumScrollEnd']) assert.equal(before[prop], undefined);
+    assert.equal(before.sharedValues.scrollOffset, h.scrollOffset);
+    await h.scroll(40); assert.equal(h.calls.length, 0);
   } finally { await h.close(); }
 });
-test('short overflow gets full collapse travel, with midpoint snap in either direction', async () => {
-  const h = await harness(); try {
-    await h.size(850); assert.equal(h.list().props.contentContainerStyle[1].paddingBottom, 182);
-    await h.release(107); await h.release(108); await h.release(300);
-    assert.deepEqual(h.calls, [{ offset: 0, animated: true }, { offset: 216, animated: true }]);
+test('positions are saved only once the list has loaded', async () => {
+  const h = await harness({ initialOffset: 640 }); try {
+    assert.equal(h.list().props.initialScrollOffset, 640);
+    await h.scroll(0); assert.deepEqual(h.saved, [], 'an unmeasured page cannot erase the position');
+    await h.size(3000); await h.load();
+    await h.scroll(700); await h.scroll(-5); assert.deepEqual(h.saved, [700, 0]);
   } finally { await h.close(); }
 });
-test('reduced motion settles snap immediately', async () => {
-  const h = await harness(true); try {
-    await h.size(1200); await h.release(150);
-    assert.deepEqual(h.calls, [{ offset: 216, animated: false }]);
+test('a restored current day is never corrected before onLoad', async () => {
+  const h = await harness({ initialOffset: 640 }); try {
+    await h.size(700); assert.equal(h.calls.length, 0); // smaller than the viewport
+    await h.size(3000); await h.load(); assert.equal(h.calls.length, 0, 'the offset is reachable');
   } finally { await h.close(); }
+});
+test('a day that now fits returns to the top once and later growth does not move it', async () => {
+  const h = await harness({ initialOffset: 900 }); try {
+    await h.size(700); await h.load();
+    assert.deepEqual(h.calls, [{ offset: 0, animated: false }]); assert.equal(h.scrollOffset.value, 0); assert.equal(h.saved.at(-1), 0);
+    await h.size(1300); assert.equal(h.calls.length, 1);
+  } finally { await h.close(); }
+});
+test('a retained page that shrank off screen is corrected when its day becomes current', async () => {
+  const h = await harness({ current: false }); try {
+    await h.size(3000); await h.load(); await h.scroll(1500);
+    await h.size(1200); assert.equal(h.calls.length, 0, 'not while another day is current');
+    h.state.current = true; await renderer.act(async () => h.ref.current.clampScroll());
+    assert.deepEqual(h.calls, [{ offset: 400, animated: false }]);
+    await renderer.act(async () => h.ref.current.clampScroll()); assert.equal(h.calls.length, 1);
+  } finally { await h.close(); }
+});
+test('an emptied day forgets its position and refilling it does not replay the initial offset', async () => {
+  const h = await harness({ initialOffset: 640 }); try {
+    await h.size(3000); await h.load();
+    await h.update({ foods: [] });
+    assert.equal(h.list().props.initialScrollOffset, undefined); assert.equal(h.saved.at(-1), 0);
+    await h.update({ foods: [item('b')] }); assert.equal(h.list().props.initialScrollOffset, undefined);
+  } finally { await h.close(); }
+  const empty = await harness({ foods: [], initialOffset: 640 });
+  try { assert.equal(empty.list().props.initialScrollOffset, undefined); } finally { await empty.close(); }
+});
+test('scrolling to the top stores zero and honours reduced motion', async () => {
+  for (const reduced of [false, true]) {
+    const h = await harness({ reduced }); try {
+      await renderer.act(async () => h.ref.current.scrollToTop());
+      assert.equal(h.saved.at(-1), 0); assert.deepEqual(h.calls, [{ offset: 0, animated: !reduced }]);
+    } finally { await h.close(); }
+  }
+});
+test('hour heights are exact with normal text and measured with large text', async () => {
+  const h = await harness({ foods: [item('a'), item('b'), item('c', '13:00')] }); try {
+    const { data, getFixedItemSize } = h.list().props;
+    assert.deepEqual(data.map(group => getFixedItemSize(group)), [16 + 40 + 120 + 2, 16 + 40 + 60 + 2]);
+    fontScale = 1.6; assert.equal(getFixedItemSize(data[0]), undefined);
+  } finally { fontScale = 1; await h.close(); }
 });
 test('legacy preferences accept missing macros; malformed macros reject document', () => {
   const { isUserPreferencesDoc } = local('./src/services/sync/types.ts');
@@ -127,28 +181,4 @@ test('Settings starts Simple, toggles canonical preferences, persists, rehydrate
     await renderer.act(async () => callbacks.onDocuments([{ id: 'guest', preferences: { diaryMacrosEnabled: false }, updatedAt: Date.now() + 100, _deleted: false }]));
     assert.equal(toggle().props.value, false);
   } finally { if (tree) await renderer.act(async () => tree.unmount()); }
-});
-
-
-test('real base clearance keeps near-fitting rows static; runway size notifications do not compound', async () => {
-  const h = await harness();
-  try {
-    const padding=h.list().props.contentContainerStyle[1];
-    await h.size(padding.paddingTop+396+padding.paddingBottom);
-    assert.equal(h.list().props.scrollEnabled,false,'396px of rows fit with the approved header and clearance');
-    h.calls.length=0; await h.release(60); assert.equal(h.calls.length,0);
-    await h.size(850);
-    assert.equal(h.list().props.contentContainerStyle[1].paddingBottom,182);
-    await h.size(1016); // native reports base850 + added166 runway
-    assert.equal(h.list().props.contentContainerStyle[1].paddingBottom,182,'runway never adds itself twice');
-    await h.size(650); // content shrinks while old166 runway still exists
-    assert.equal(h.list().props.contentContainerStyle[1].paddingBottom,16);
-    await h.size(484); // native reports the same content after removing runway
-    assert.equal(h.list().props.scrollEnabled,false);
-    await h.size(1300); assert.equal(h.list().props.contentContainerStyle[1].paddingBottom,16);
-    h.calls.length=0;
-    await renderer.act(async()=>h.list().props.onScrollEndDrag({nativeEvent:{contentOffset:{y:150},velocity:{y:2}}}));
-    assert.equal(h.calls.length,0,'a fling waits for momentum to finish');
-    await h.release(150); assert.deepEqual(h.calls,[{offset:216,animated:true}]);
-  } finally { await h.close(); }
 });

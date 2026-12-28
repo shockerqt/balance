@@ -69,6 +69,7 @@ export interface PaletteColors {
 export type TypeVariant =
   | 'display'
   | 'title'
+  | 'dayTitle'
   | 'heading'
   | 'body'
   | 'bodyStrong'
@@ -106,6 +107,8 @@ export const type: Record<TypeVariant, TextStyle> = {
   display: { fontFamily: font.title, fontSize: 30, lineHeight: 32, letterSpacing: -0.6 },
   /** Titulo de hoja: "Agregar" */
   title: { fontFamily: font.titleSheet, fontSize: 22, lineHeight: 24 },
+  /** Dia y fecha en la cabecera del diario: "Hoy · 17 dic" */
+  dayTitle: { fontFamily: font.displaySmall, fontSize: 22, lineHeight: 26, letterSpacing: -0.22 },
   /** Titulo de tarjeta y etiqueta de boton */
   heading: { fontFamily: font.semibold, fontSize: 15, lineHeight: 20 },
   body: { fontFamily: font.regular, fontSize: 15, lineHeight: 20 },
