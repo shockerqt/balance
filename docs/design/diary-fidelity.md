@@ -30,7 +30,9 @@ Behavior:
   A day that becomes empty, a trip to the top and an account change discard them.
 - Android does not correct a list that shrank while its page was detached. The
   list checks its extent when its day becomes current, when its content changes
-  and on load. It never corrects before load, which would cancel the restoration.
+  and on load. It never acts before the list is loaded and measured, which would
+  cancel the restoration. At that point it also places a restored day once, since
+  LegendList reports the requested offset even if the native view did not move.
 - Header text stops growing at 1.3x (title) and 1.1x (days) because its height is
   fixed. The summary and the list grow freely; above 1.4x rows are measured
   instead of using their exact height.

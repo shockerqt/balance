@@ -53,7 +53,7 @@ async function harness(renderDays = false) {
     './legend-day-window': { LegendDayWindow: props => React.createElement('LegendPager', props, props.renderDay(props.dateId)) },
     './meal-group-feed': { SUMMARY_HEIGHT: 208, MealGroupFeed: props => {
       const mountOffset = React.useRef(props.initialOffset ?? 0).current;
-      React.useImperativeHandle(props.ref, () => ({ scrollToTop: () => { tops.push('top'); props.onOffsetChange(0); }, clampScroll: () => clamps.push('clamp') }));
+      React.useImperativeHandle(props.ref, () => ({ scrollToTop: () => { tops.push('top'); props.onOffsetChange(0); }, settleScroll: () => clamps.push('clamp') }));
       return React.createElement('Feed', { ...props, mountOffset }, props.summary);
     } },
   };

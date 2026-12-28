@@ -433,7 +433,7 @@ const DiaryDay = React.memo(function DiaryDay({
   useEffect(
     () =>
       logsDateStore.subscribe(() => {
-        if (logsDateStore.get() === date) feed.current?.clampScroll();
+        if (logsDateStore.get() === date) feed.current?.settleScroll();
       }),
     [date],
   );

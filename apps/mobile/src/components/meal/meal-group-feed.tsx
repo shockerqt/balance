@@ -26,7 +26,7 @@ const fixedGroupHeight = (group: MealGroup) =>
 export interface MealGroupFeedHandle {
   scrollToTop: () => void;
   /** Trae de vuelta una lista que quedó más allá de su final. */
-  clampScroll: () => void;
+  settleScroll: () => void;
 }
 type ListRef = {
   scrollToOffset: (options: { offset: number; animated: boolean }) => unknown;
@@ -247,40 +247,55 @@ export const MealGroupFeed = React.memo(function MealGroupFeed({
   const [restored, setRestored] = useState(initialOffset);
   if (isEmpty && restored !== 0) setRestored(0);
   const loaded = useRef(false);
-  const extent = useRef({ viewport: 0, content: 0, max: 0 });
+  const extent = useRef({ viewport: 0, content: 0 });
 
-  // Android no corrige una lista que se acortó mientras su página estaba fuera
-  // de la ventana. Antes de onLoad no se toca: cancelaría la restauración.
-  const clampScroll = useCallback(() => {
-    if (!loaded.current || !list.current) return;
-    const { max } = extent.current;
-    if (Math.max(list.current.getState().scroll, scrollOffset?.value ?? 0) > max + 1) {
-      list.current.scrollToOffset({ offset: max, animated: false });
-      // Si el contenido cabe, el scroll nativo ya estaba en 0 y no avisará.
-      if (scrollOffset) scrollOffset.value = max;
-      onOffsetChange?.(max);
+  const pendingRestore = useRef(initialOffset);
+
+  /* Solo actúa con la lista cargada y medida; antes cancelaría la restauración
+     de Legend, y onLoad puede llegar antes que las medidas. Primero confirma la
+     posición guardada, porque Legend informa la pedida aunque el scroll nativo
+     no se haya movido. Después corrige una lista que se acortó mientras su
+     página estaba fuera de la ventana: Android no lo hace. */
+  const settleScroll = useCallback(() => {
+    const { viewport, content } = extent.current;
+    if (!loaded.current || !list.current || viewport <= 0 || content <= 0) return;
+    const max = Math.max(0, content - viewport);
+    let target: number;
+    if (pendingRestore.current > 0) {
+      target = Math.min(pendingRestore.current, max);
+      pendingRestore.current = 0;
+    } else {
+      if (!isCurrentDay?.()) return;
+      if (Math.max(list.current.getState().scroll, scrollOffset?.value ?? 0) <= max + 1) return;
+      target = max;
     }
-  }, [scrollOffset, onOffsetChange]);
+    list.current.scrollToOffset({ offset: target, animated: false });
+    // Si el scroll nativo ya estaba ahí, no avisará.
+    if (scrollOffset) scrollOffset.value = target;
+    onOffsetChange?.(target);
+  }, [scrollOffset, onOffsetChange, isCurrentDay]);
   const measure = (size: { viewport?: number; content?: number }) => {
     const next = { ...extent.current, ...size };
-    next.max = next.viewport > 0 ? Math.max(0, next.content - next.viewport) : 0;
     extent.current = next;
-    if (maxOffset) maxOffset.value = next.max;
-    if (isCurrentDay?.()) clampScroll();
+    if (maxOffset) maxOffset.value = next.viewport > 0 ? Math.max(0, next.content - next.viewport) : 0;
+    settleScroll();
   };
   useImperativeHandle(
     ref,
     () => ({
       scrollToTop: () => {
+        pendingRestore.current = 0;
         onOffsetChange?.(0);
         list.current?.scrollToOffset({ offset: 0, animated: !reducedMotion });
       },
-      clampScroll,
+      settleScroll,
     }),
-    [clampScroll, onOffsetChange, reducedMotion],
+    [settleScroll, onOffsetChange, reducedMotion],
   );
   useEffect(() => {
-    if (isEmpty) onOffsetChange?.(0);
+    if (!isEmpty) return;
+    pendingRestore.current = 0;
+    onOffsetChange?.(0);
   }, [isEmpty, onOffsetChange]);
   const sharedValues = useMemo(() => (scrollOffset ? { scrollOffset } : undefined), [scrollOffset]);
 
@@ -426,7 +441,10 @@ export const MealGroupFeed = React.memo(function MealGroupFeed({
       onContentSizeChange={(_width, height) => measure({ content: height })}
       onLoad={() => {
         loaded.current = true;
-        if (isCurrentDay?.()) clampScroll();
+        settleScroll();
+      }}
+      onScrollBeginDrag={() => {
+        pendingRestore.current = 0;
       }}
       onScroll={(event) => {
         if (loaded.current) onOffsetChange?.(Math.max(0, event.nativeEvent.contentOffset.y));

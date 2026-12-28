@@ -58,13 +58,24 @@ test('positions are saved only once the list has loaded', async () => {
     assert.equal(h.list().props.initialScrollOffset, 640);
     await h.scroll(0); assert.deepEqual(h.saved, [], 'an unmeasured page cannot erase the position');
     await h.size(3000); await h.load();
-    await h.scroll(700); await h.scroll(-5); assert.deepEqual(h.saved, [700, 0]);
+    await h.scroll(700); await h.scroll(-5); assert.deepEqual(h.saved, [640, 700, 0]);
   } finally { await h.close(); }
 });
-test('a restored current day is never corrected before onLoad', async () => {
+test('a restored day is placed once, after onLoad and with its real extent', async () => {
   const h = await harness({ initialOffset: 640 }); try {
     await h.size(700); assert.equal(h.calls.length, 0); // smaller than the viewport
-    await h.size(3000); await h.load(); assert.equal(h.calls.length, 0, 'the offset is reachable');
+    await h.size(3000); await h.load();
+    assert.deepEqual(h.calls, [{ offset: 640, animated: false }]); assert.equal(h.scrollOffset.value, 640);
+    await h.size(3100); assert.equal(h.calls.length, 1);
+  } finally { await h.close(); }
+});
+test('loading before the list is measured does not cancel the restoration', async () => {
+  const h = await harness({ initialOffset: 640 }); try {
+    await h.load(); await renderer.act(async () => h.ref.current.settleScroll());
+    await renderer.act(async () => h.list().props.onLayout({ nativeEvent: { layout: { height: 800 } } }));
+    assert.equal(h.calls.length, 0, 'the content size is still unknown');
+    await renderer.act(async () => h.list().props.onContentSizeChange(400, 3000));
+    assert.deepEqual(h.calls, [{ offset: 640, animated: false }]); assert.deepEqual(h.saved, [640]);
   } finally { await h.close(); }
 });
 test('a day that now fits returns to the top once and later growth does not move it', async () => {
@@ -78,9 +89,9 @@ test('a retained page that shrank off screen is corrected when its day becomes c
   const h = await harness({ current: false }); try {
     await h.size(3000); await h.load(); await h.scroll(1500);
     await h.size(1200); assert.equal(h.calls.length, 0, 'not while another day is current');
-    h.state.current = true; await renderer.act(async () => h.ref.current.clampScroll());
+    h.state.current = true; await renderer.act(async () => h.ref.current.settleScroll());
     assert.deepEqual(h.calls, [{ offset: 400, animated: false }]);
-    await renderer.act(async () => h.ref.current.clampScroll()); assert.equal(h.calls.length, 1);
+    await renderer.act(async () => h.ref.current.settleScroll()); assert.equal(h.calls.length, 1);
   } finally { await h.close(); }
 });
 test('an emptied day forgets its position and refilling it does not replay the initial offset', async () => {
@@ -91,7 +102,22 @@ test('an emptied day forgets its position and refilling it does not replay the i
     await h.update({ foods: [item('b')] }); assert.equal(h.list().props.initialScrollOffset, undefined);
   } finally { await h.close(); }
   const empty = await harness({ foods: [], initialOffset: 640 });
-  try { assert.equal(empty.list().props.initialScrollOffset, undefined); } finally { await empty.close(); }
+  try {
+    assert.equal(empty.list().props.initialScrollOffset, undefined);
+    await empty.update({ foods: [item('b')] }); await empty.size(3000); await empty.load();
+    assert.equal(empty.calls.length, 0);
+  } finally { await empty.close(); }
+});
+test('a drag before the list settles wins over the saved position', async () => {
+  const h = await harness({ initialOffset: 640 }); try {
+    await renderer.act(async () => h.list().props.onScrollBeginDrag());
+    await h.size(3000); await h.load(); assert.equal(h.calls.length, 0);
+  } finally { await h.close(); }
+});
+test('a neighbour page also recovers its position while another day is current', async () => {
+  const h = await harness({ initialOffset: 640, current: false }); try {
+    await h.size(3000); await h.load(); assert.deepEqual(h.calls, [{ offset: 640, animated: false }]);
+  } finally { await h.close(); }
 });
 test('scrolling to the top stores zero and honours reduced motion', async () => {
   for (const reduced of [false, true]) {
