@@ -108,6 +108,21 @@ test('an emptied day forgets its position and refilling it does not replay the i
     assert.equal(empty.calls.length, 0);
   } finally { await empty.close(); }
 });
+test('with large text a position beyond the estimated length waits for the hours to be measured', async () => {
+  fontScale = 1.6; const h = await harness({ initialOffset: 1500 }); try {
+    await h.size(1800); await h.load(); await h.scroll(1000);
+    assert.deepEqual(h.calls, [{ offset: 1000, animated: false }]); assert.deepEqual(h.saved, [], 'the saved position survives');
+    await h.size(2600); assert.deepEqual(h.calls.at(-1), { offset: 1500, animated: false }); assert.deepEqual(h.saved, [1500]);
+    const settled = h.calls.length; await h.size(2700); assert.equal(h.calls.length, settled);
+  } finally { fontScale = 1; await h.close(); }
+});
+test('moving a food into another hour tells the list to review its heights', async () => {
+  const h = await harness({ foods: [item('a'), item('b', '13:00')] }); try {
+    const before = h.list().props.extraData;
+    await h.update({ foods: [item('a'), item('b', '13:00'), item('c', '13:00')] });
+    assert.notEqual(h.list().props.extraData, before);
+  } finally { await h.close(); }
+});
 test('a drag before the list settles wins over the saved position', async () => {
   const h = await harness({ initialOffset: 640 }); try {
     await renderer.act(async () => h.list().props.onScrollBeginDrag());

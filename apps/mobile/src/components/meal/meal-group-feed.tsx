@@ -20,8 +20,8 @@ const FIXED_HEIGHT_MAX_SCALE = 1.4;
 const groupHeight = (rows: number) => GROUP_GAP + HOUR_ROW + rows * FOOD_ROW + 2;
 /* Con el alto exacto, la lista sabe su largo desde el primer frame. Eso permite
    volver a la posición guardada sin saltos mientras se miden las horas. */
-const fixedGroupHeight = (group: MealGroup) =>
-  PixelRatio.getFontScale() <= FIXED_HEIGHT_MAX_SCALE ? groupHeight(group.foods.length) : undefined;
+const hasFixedHeights = () => PixelRatio.getFontScale() <= FIXED_HEIGHT_MAX_SCALE;
+const fixedGroupHeight = (group: MealGroup) => (hasFixedHeights() ? groupHeight(group.foods.length) : undefined);
 
 export interface MealGroupFeedHandle {
   scrollToTop: () => void;
@@ -260,19 +260,24 @@ export const MealGroupFeed = React.memo(function MealGroupFeed({
     const { viewport, content } = extent.current;
     if (!loaded.current || !list.current || viewport <= 0 || content <= 0) return;
     const max = Math.max(0, content - viewport);
-    let target: number;
+    const place = (offset: number, save = true) => {
+      list.current?.scrollToOffset({ offset, animated: false });
+      // Si el scroll nativo ya estaba ahí, no avisará.
+      if (scrollOffset) scrollOffset.value = offset;
+      if (save) onOffsetChange?.(offset);
+    };
     if (pendingRestore.current > 0) {
-      target = Math.min(pendingRestore.current, max);
-      pendingRestore.current = 0;
-    } else {
-      if (!isCurrentDay?.()) return;
-      if (Math.max(list.current.getState().scroll, scrollOffset?.value ?? 0) <= max + 1) return;
-      target = max;
+      const target = Math.min(pendingRestore.current, max);
+      // Con letra grande el largo es estimado y crece al medir las horas: si la
+      // posición aún no se alcanza, queda pendiente y no se reemplaza.
+      const partial = target < pendingRestore.current && !hasFixedHeights();
+      if (!partial) pendingRestore.current = 0;
+      place(target, !partial);
+      return;
     }
-    list.current.scrollToOffset({ offset: target, animated: false });
-    // Si el scroll nativo ya estaba ahí, no avisará.
-    if (scrollOffset) scrollOffset.value = target;
-    onOffsetChange?.(target);
+    if (!isCurrentDay?.()) return;
+    if (Math.max(list.current.getState().scroll, scrollOffset?.value ?? 0) <= max + 1) return;
+    place(max);
   }, [scrollOffset, onOffsetChange, isCurrentDay]);
   const measure = (size: { viewport?: number; content?: number }) => {
     const next = { ...extent.current, ...size };
@@ -411,6 +416,8 @@ export const MealGroupFeed = React.memo(function MealGroupFeed({
   const bottomSpace = actions.isSelectionMode || actions.trayMode ? 120 : 16;
   const feedExtraData = useMemo(
     () => ({
+      // Legend guarda el alto de cada hora y solo lo revisa si esto cambia.
+      groups,
       isSelectionMode: actions.isSelectionMode,
       selectedFoodIds: actions.selectedFoodIds,
       copiedFoodIds: actions.copiedFoodIds,
@@ -421,6 +428,7 @@ export const MealGroupFeed = React.memo(function MealGroupFeed({
       showMacros,
     }),
     [
+      groups,
       actions.isSelectionMode,
       actions.selectedFoodIds,
       actions.copiedFoodIds,
@@ -447,7 +455,7 @@ export const MealGroupFeed = React.memo(function MealGroupFeed({
         pendingRestore.current = 0;
       }}
       onScroll={(event) => {
-        if (loaded.current) onOffsetChange?.(Math.max(0, event.nativeEvent.contentOffset.y));
+        if (loaded.current && pendingRestore.current === 0) onOffsetChange?.(Math.max(0, event.nativeEvent.contentOffset.y));
       }}
       data={groups}
       extraData={feedExtraData}

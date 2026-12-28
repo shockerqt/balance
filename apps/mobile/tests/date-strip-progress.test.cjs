@@ -280,7 +280,7 @@ test('day cells are 60 dp targets with a borderless 52 dp pill; only logged days
       assert.equal(style(button).flex, 1); assert.equal(style(button).paddingBottom, 8);
       const pill = button.findAllByType('View')[0];
       assert.equal(style(pill).borderRadius, 16); assert.equal(style(pill).borderWidth, undefined); assert.equal(style(pill).backgroundColor, undefined);
-      assert.ok(button.findAllByType('Text').every(n => n.props.maxFontSizeMultiplier === 1.1));
+      assert.ok(button.findAllByType('Text').every(n => n.props.maxFontSizeMultiplier === 1.08));
       const dots = button.findAllByType('View').filter(n => style(n).width === 4);
       assert.equal(dots.length, 2);
       assert.equal(dots.every(n => Boolean(style(n).backgroundColor)), logged.has(button.props.testID.slice(4)));

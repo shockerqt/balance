@@ -33,7 +33,7 @@ Behavior:
   and on load. It never acts before the list is loaded and measured, which would
   cancel the restoration. At that point it also places a restored day once, since
   LegendList reports the requested offset even if the native view did not move.
-- Header text stops growing at 1.3x (title) and 1.1x (days) because its height is
+- Header text stops growing at 1.3x (title) and 1.08x (days) because its height is
   fixed. The summary and the list grow freely; above 1.4x rows are measured
   instead of using their exact height.
 

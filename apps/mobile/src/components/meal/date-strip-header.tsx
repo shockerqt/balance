@@ -28,7 +28,8 @@ export const DATE_HEADER_HEIGHT = 108;
 const TITLE_ROW = 48;
 const WEEK_ROW = 60;
 const TITLE_MAX_SCALE = 1.3;
-const DAY_MAX_SCALE = 1.1;
+/** Con más, el punto del día no cabe en los 52 de la pastilla. */
+const DAY_MAX_SCALE = 1.08;
 /** Lunes 5 de enero de 1970: origen para numerar semanas. */
 const FIRST_MONDAY = 4;
 type Day = ReturnType<typeof buildWeekGroup>['days'][number];
