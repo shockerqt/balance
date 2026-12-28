@@ -108,12 +108,12 @@ test('an emptied day forgets its position and refilling it does not replay the i
     assert.equal(empty.calls.length, 0);
   } finally { await empty.close(); }
 });
-test('with large text a position beyond the estimated length waits for the hours to be measured', async () => {
+test('with large text a restored day is placed once and never pulls the reader back', async () => {
   fontScale = 1.6; const h = await harness({ initialOffset: 1500 }); try {
-    await h.size(1800); await h.load(); await h.scroll(1000);
-    assert.deepEqual(h.calls, [{ offset: 1000, animated: false }]); assert.deepEqual(h.saved, [], 'the saved position survives');
-    await h.size(2600); assert.deepEqual(h.calls.at(-1), { offset: 1500, animated: false }); assert.deepEqual(h.saved, [1500]);
-    const settled = h.calls.length; await h.size(2700); assert.equal(h.calls.length, settled);
+    await h.size(1800); await h.load(); assert.deepEqual(h.calls, [{ offset: 1000, animated: false }]);
+    await h.scroll(400); await h.size(1850); await h.size(2600);
+    assert.equal(h.calls.length, 1, 'measuring an hour does not move a list scrolled without a drag');
+    assert.equal(h.saved.at(-1), 400);
   } finally { fontScale = 1; await h.close(); }
 });
 test('moving a food into another hour tells the list to review its heights', async () => {
