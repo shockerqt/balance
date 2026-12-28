@@ -95,7 +95,22 @@ about 22 MB, and a first sync writes a growing copy of the file once per page.
 Per-document `Intl` formatting costs about 84 ms for 24,000 calls in Node, which
 is small next to the storage cost.
 
-## Scroll-linked week strip (BAL-074)
+## Fixed-height diary (BAL-124)
+
+The scroll-linked collapse is gone, and with it every animated height in the
+diary. During vertical scroll one UI-thread value is recomputed per frame (is the
+summary covered?) and no style runs until it flips. Crossing it commits only the
+40 dp bar. During paging the header computes two values per frame, the day shown
+and the week shown; title and day styles run once per page.
+
+The feed no longer keeps viewport and content sizes in React state, so mounting
+a page has two fewer commits. Hour cells report their exact height, which lets
+LegendList know its length before measuring and restore a saved position. A day
+still mounts whole hours; virtualizing by food is separate work.
+
+These are properties of the code checked by tests, not device measurements.
+
+## Scroll-linked week strip (BAL-074, superseded by BAL-124)
 
 The 2026-11-14 diagnostic used a physical Samsung SM-S906E, Android 16,
 Balance Dev 1.6.0/build 9 and Hermes. Source `67f472e` had the same diary as

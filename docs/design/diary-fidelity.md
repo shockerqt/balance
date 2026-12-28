@@ -1,4 +1,47 @@
-# Diary fidelity corrective phases (BAL-059 / BAL-067)
+# Diary fidelity
+
+## Fixed-height diary (BAL-124, current contract)
+
+The operator approved the airy density of the UDS-042 prototype. Nothing in the
+diary changes size while scrolling or paging. This replaces the collapsing
+header, the summary fade, the 108 dp snap, the 216 dp runway and the reset to
+the top on date change restored in BAL-067. Sections below remain as history;
+where they disagree with this one, this one applies.
+
+| Area | Contract | Owner |
+| --- | --- | --- |
+| Header | 108 dp, always: 48 title row and 60 week row, in normal flow above the pager | `date-strip-header.tsx` |
+| Title | One line, "Hoy · 17 dic", `dayTitle` 22/26; the year is added only when it is not the current one | `date-strip-header.tsx` |
+| Day cells | 60 dp targets with a 52 dp pill, radius 16, no border; only the shown day is filled; 4 dp dot if the day has records | `date-strip-header.tsx` |
+| Summary | First element of the list; 208 dp with normal text (8 + 192 + 8); scrolls away without shrinking | `react-native-diary.tsx` |
+| Compact bar | 40 dp overlay per page once the summary is covered (its measured height minus 40); 120 ms fade; takes no list space | `react-native-diary.tsx` |
+| Groups | 16 dp gap, also before the first; 40 dp hour row; card radius 18 | `meal-group-feed.tsx` |
+| Food rows | 60 dp, 16 dp side padding, no dividers | `meal-group-feed.tsx` |
+
+Behavior:
+
+- The title and the marked day change once, when a page crosses the middle of the
+  screen. The canonical date still changes only when the pager settles. The week
+  strip moves only between Sunday and Monday, or when it is dragged.
+- Tapping the title goes to today. On today it scrolls to the top and brings the
+  strip back to the current week. TalkBack has the same action.
+- Each day keeps its scroll position while the app is open, even after its page
+  unmounts. Positions are written from the list's `onScroll` once it has loaded.
+  A day that becomes empty, a trip to the top and an account change discard them.
+- Android does not correct a list that shrank while its page was detached. The
+  list checks its extent when its day becomes current, when its content changes
+  and on load. It never acts before the list is loaded and measured, which would
+  cancel the restoration. At that point it also places a restored day once, since
+  LegendList reports the requested offset even if the native view did not move.
+- Header text stops growing at 1.3x (title) and 1.08x (days) because its height is
+  fixed. The summary and the list grow freely; above 1.4x rows are measured
+  instead of using their exact height.
+
+Verification covers the compiled components in the test renderer. Offset
+restoration in LegendList 3.7.1, TalkBack and fluidity still need a physical
+Android device.
+
+## Corrective phases (BAL-059 / BAL-067, history)
 
 Reference: [Balance Diary Gestures v1.5.0](https://sandbox.shocker.cl/m/balance-diary-gestures), building on [Clean Redesign v1.0.0](https://sandbox.shocker.cl/m/balance-clean-redesign). Later approved compaction, optional monochrome macros and dock gestures take precedence over the original static diary.
 

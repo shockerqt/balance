@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { ScrollView, TouchableOpacity, View } from 'react-native';
+import { PixelRatio, ScrollView, TouchableOpacity, View } from 'react-native';
 import { AnimatedLegendList } from '@legendapp/list/reanimated';
 import { useReducedMotion, type SharedValue } from 'react-native-reanimated';
 import type { LoggedFoodItem } from '@/hooks/use-meal-store';
@@ -8,7 +8,30 @@ import { buildMealGroups, type MealGroup } from '@/lib/meal-groups';
 import { formatCalories, formatMacroGrams, sumNutrition } from '@/lib/nutrition';
 import { font, makeStyles } from '@/theme';
 import { Icon, Text } from '@/components/ui';
-import type { FeedActions, HourRailFeedHandle } from './hour-rail-feed';
+import type { FeedActions } from './hour-rail-feed';
+
+/** Alto del resumen con tipografía normal, incluidos sus márgenes: 8 + 192 + 8. */
+export const SUMMARY_HEIGHT = 208;
+const GROUP_GAP = 16;
+const HOUR_ROW = 40;
+const FOOD_ROW = 60;
+/** Sobre esta escala el texto puede agrandar las filas y hay que medirlas. */
+const FIXED_HEIGHT_MAX_SCALE = 1.4;
+const groupHeight = (rows: number) => GROUP_GAP + HOUR_ROW + rows * FOOD_ROW + 2;
+/* Con el alto exacto, la lista sabe su largo desde el primer frame. Eso permite
+   volver a la posición guardada sin saltos mientras se miden las horas. */
+const fixedGroupHeight = (group: MealGroup) =>
+  PixelRatio.getFontScale() <= FIXED_HEIGHT_MAX_SCALE ? groupHeight(group.foods.length) : undefined;
+
+export interface MealGroupFeedHandle {
+  scrollToTop: () => void;
+  /** Trae de vuelta una lista que quedó más allá de su final. */
+  settleScroll: () => void;
+}
+type ListRef = {
+  scrollToOffset: (options: { offset: number; animated: boolean }) => unknown;
+  getState: () => { scroll: number };
+};
 
 function macroLabel(foods: LoggedFoodItem[]) {
   const n = sumNutrition(foods);
@@ -18,7 +41,6 @@ const keyExtractor = (group: MealGroup) => group.key;
 
 const FoodRow = React.memo(function FoodRow({
   food,
-  first,
   actions,
   selected,
   copied,
@@ -26,7 +48,6 @@ const FoodRow = React.memo(function FoodRow({
   showMacros,
 }: {
   food: LoggedFoodItem;
-  first: boolean;
   actions: FeedActions;
   selected: boolean;
   copied: boolean;
@@ -44,7 +65,6 @@ const FoodRow = React.memo(function FoodRow({
       delayPressIn={0}
       style={[
         styles.row,
-        !first && styles.divider,
         selected && styles.rowSelected,
         !selected && copied && styles.rowCopied,
         moving && styles.rowMoving,
@@ -72,7 +92,7 @@ const FoodRow = React.memo(function FoodRow({
             </View>
           ) : null}
         </View>
-        <Text variant="caption" tone="secondary" numberOfLines={1}>
+        <Text variant="caption" tone="secondary" numberOfLines={1} style={styles.detail}>
           {food.portion}
           {showMacros
             ? ` · ${formatMacroGrams(food.protein)}P · ${formatMacroGrams(food.carbs)}C · ${formatMacroGrams(food.fat)}G`
@@ -87,7 +107,6 @@ const FoodRow = React.memo(function FoodRow({
 /** One hour: header (tri-state check, hour, total, + or Pegar/Mover aquí) and its list card. */
 const Group = React.memo(function Group({
   group,
-  first,
   actions,
   selectedFoodIds,
   copiedFoodIds,
@@ -95,7 +114,6 @@ const Group = React.memo(function Group({
   showMacros,
 }: {
   group: MealGroup;
-  first: boolean;
   actions: FeedActions;
   selectedFoodIds?: ReadonlySet<string>;
   copiedFoodIds?: ReadonlySet<string>;
@@ -113,7 +131,7 @@ const Group = React.memo(function Group({
 
   return (
     <View>
-      <View style={[styles.header, first && { paddingTop: 0 }]}>
+      <View style={styles.header}>
         <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel={`Comidas de las ${group.hour}, ${formatCalories(group.calories)} kilocalorías${showMacros ? `, ${macroLabel(group.foods)}` : ''}`}
@@ -174,11 +192,10 @@ const Group = React.memo(function Group({
         )}
       </View>
       <View style={styles.card}>
-        {group.foods.map((food, index) => (
+        {group.foods.map((food) => (
           <FoodRow
             key={food.id}
             food={food}
-            first={index === 0}
             actions={actions}
             showMacros={showMacros}
             selected={selectedFoodIds?.has(food.id) ?? false}
@@ -197,44 +214,92 @@ export const MealGroupFeed = React.memo(function MealGroupFeed({
   ref,
   empty,
   showMacros = false,
+  summary,
   scrollOffset,
+  maxOffset,
+  initialOffset = 0,
+  onOffsetChange,
+  isCurrentDay,
   ...actions
 }: FeedActions & {
   showMacros?: boolean;
+  /** Primer elemento de la lista: se desplaza con ella. */
+  summary?: React.ReactElement;
   scrollOffset?: SharedValue<number>;
+  /** Recorrido real de la lista. Vale 0 hasta que se mide. */
+  maxOffset?: SharedValue<number>;
+  /** Posición con que se monta la lista. */
+  initialOffset?: number;
+  onOffsetChange?: (offset: number) => void;
+  isCurrentDay?: () => boolean;
   foods: LoggedFoodItem[];
-  ref?: React.Ref<HourRailFeedHandle>;
+  ref?: React.Ref<MealGroupFeedHandle>;
   empty: React.ReactElement;
 }) {
   const styles = useStyles();
   const reducedMotion = useReducedMotion();
-  const [viewport, setViewport] = useState(0);
-  const [content, setContent] = useState(0);
-  const rawMax = Math.max(0, content - viewport);
-  const runway = rawMax > 0 ? Math.max(0, 216 - rawMax) : 0;
-  const snap = (offset: number) => {
-    if (!scrollOffset || rawMax <= 0 || offset <= 0 || offset >= 216) return;
-    list.current?.scrollToOffset({ offset: offset < 108 ? 0 : 216, animated: !reducedMotion });
-  };
-  const list = useRef<{ scrollToOffset: (options: { offset: number; animated: boolean }) => unknown } | null>(null);
-  const attach = useCallback((value: typeof list.current) => {
+  const list = useRef<ListRef | null>(null);
+  const attach = useCallback((value: ListRef | null) => {
     list.current = value;
   }, []);
+  const isEmpty = foods.length === 0;
+  // Legend repite la posición inicial si la lista se vacía y se vuelve a llenar.
+  const [restored, setRestored] = useState(initialOffset);
+  if (isEmpty && restored !== 0) setRestored(0);
+  const loaded = useRef(false);
+  const extent = useRef({ viewport: 0, content: 0 });
+
+  const pendingRestore = useRef(initialOffset);
+
+  /* Solo actúa con la lista cargada y medida; antes cancelaría la restauración
+     de Legend, y onLoad puede llegar antes que las medidas. Primero confirma la
+     posición guardada, porque Legend informa la pedida aunque el scroll nativo
+     no se haya movido. Después corrige una lista que se acortó mientras su
+     página estaba fuera de la ventana: Android no lo hace. */
+  const settleScroll = useCallback(() => {
+    const { viewport, content } = extent.current;
+    if (!loaded.current || !list.current || viewport <= 0 || content <= 0) return;
+    const max = Math.max(0, content - viewport);
+    const place = (offset: number) => {
+      list.current?.scrollToOffset({ offset, animated: false });
+      // Si el scroll nativo ya estaba ahí, no avisará.
+      if (scrollOffset) scrollOffset.value = offset;
+      onOffsetChange?.(offset);
+    };
+    if (pendingRestore.current > 0) {
+      const target = Math.min(pendingRestore.current, max);
+      pendingRestore.current = 0;
+      place(target);
+      return;
+    }
+    if (!isCurrentDay?.()) return;
+    if (Math.max(list.current.getState().scroll, scrollOffset?.value ?? 0) <= max + 1) return;
+    place(max);
+  }, [scrollOffset, onOffsetChange, isCurrentDay]);
+  const measure = (size: { viewport?: number; content?: number }) => {
+    const next = { ...extent.current, ...size };
+    extent.current = next;
+    if (maxOffset) maxOffset.value = next.viewport > 0 ? Math.max(0, next.content - next.viewport) : 0;
+    settleScroll();
+  };
   useImperativeHandle(
     ref,
     () => ({
-      resetScroll: () => {
-        list.current?.scrollToOffset({ offset: 0, animated: false });
+      scrollToTop: () => {
+        pendingRestore.current = 0;
+        onOffsetChange?.(0);
+        list.current?.scrollToOffset({ offset: 0, animated: !reducedMotion });
       },
+      settleScroll,
     }),
-    [],
+    [settleScroll, onOffsetChange, reducedMotion],
   );
   useEffect(() => {
-    if (scrollOffset && content > 0 && viewport > 0 && rawMax <= 0) {
-      scrollOffset.value = 0;
-      list.current?.scrollToOffset({ offset: 0, animated: false });
-    }
-  }, [content, viewport, rawMax, scrollOffset]);
+    if (!isEmpty) return;
+    pendingRestore.current = 0;
+    onOffsetChange?.(0);
+  }, [isEmpty, onOffsetChange]);
+  const sharedValues = useMemo(() => (scrollOffset ? { scrollOffset } : undefined), [scrollOffset]);
 
   const groups = useMemo(() => buildMealGroups(foods), [foods]);
   const foodIds = useMemo(() => new Set(foods.map((food) => food.id)), [foods]);
@@ -279,10 +344,9 @@ export const MealGroupFeed = React.memo(function MealGroupFeed({
   );
 
   const renderItem = useCallback(
-    ({ item, index }: { item: MealGroup; index: number }) => (
+    ({ item }: { item: MealGroup }) => (
       <Group
         group={item}
-        first={index === 0}
         actions={groupActions}
         selectedFoodIds={actions.selectedFoodIds}
         copiedFoodIds={actions.copiedFoodIds}
@@ -336,9 +400,21 @@ export const MealGroupFeed = React.memo(function MealGroupFeed({
     );
   }, [actions.trayMode, actions.isSelectionMode, actions.singleOriginHour, groups.length, loggedHourPrefixes, handlers, styles]);
 
+  const listHeader = useMemo(
+    () => (
+      <>
+        {summary}
+        {quickStrip}
+      </>
+    ),
+    [summary, quickStrip],
+  );
+
   const bottomSpace = actions.isSelectionMode || actions.trayMode ? 120 : 16;
   const feedExtraData = useMemo(
     () => ({
+      // Legend guarda el alto de cada hora y solo lo revisa si esto cambia.
+      groups,
       isSelectionMode: actions.isSelectionMode,
       selectedFoodIds: actions.selectedFoodIds,
       copiedFoodIds: actions.copiedFoodIds,
@@ -349,6 +425,7 @@ export const MealGroupFeed = React.memo(function MealGroupFeed({
       showMacros,
     }),
     [
+      groups,
       actions.isSelectionMode,
       actions.selectedFoodIds,
       actions.copiedFoodIds,
@@ -363,14 +440,20 @@ export const MealGroupFeed = React.memo(function MealGroupFeed({
   return (
     <AnimatedLegendList
       ref={attach}
-      scrollEnabled={!scrollOffset || rawMax > 0}
-      sharedValues={scrollOffset ? { scrollOffset } : undefined}
-      onLayout={(event) => setViewport(event.nativeEvent.layout.height)}
-      onContentSizeChange={(_width, height) => setContent(Math.max(0, height - runway))}
-      onScrollEndDrag={(event) => {
-        if (!event.nativeEvent.velocity?.y) snap(event.nativeEvent.contentOffset.y);
+      sharedValues={sharedValues}
+      initialScrollOffset={restored > 0 ? restored : undefined}
+      onLayout={(event) => measure({ viewport: event.nativeEvent.layout.height })}
+      onContentSizeChange={(_width, height) => measure({ content: height })}
+      onLoad={() => {
+        loaded.current = true;
+        settleScroll();
       }}
-      onMomentumScrollEnd={(event) => snap(event.nativeEvent.contentOffset.y)}
+      onScrollBeginDrag={() => {
+        pendingRestore.current = 0;
+      }}
+      onScroll={(event) => {
+        if (loaded.current) onOffsetChange?.(Math.max(0, event.nativeEvent.contentOffset.y));
+      }}
       data={groups}
       extraData={feedExtraData}
       renderItem={renderItem}
@@ -378,21 +461,20 @@ export const MealGroupFeed = React.memo(function MealGroupFeed({
       recycleItems
       maintainVisibleContentPosition={false}
       drawDistance={250}
+      getFixedItemSize={fixedGroupHeight}
+      estimatedItemSize={groupHeight(3)}
+      estimatedHeaderSize={summary ? SUMMARY_HEIGHT : undefined}
       showsVerticalScrollIndicator={false}
-      ListHeaderComponent={quickStrip}
+      ListHeaderComponent={listHeader}
       ListEmptyComponent={empty}
-      contentContainerStyle={[
-        styles.content,
-        scrollOffset ? { paddingTop: 336, paddingBottom: bottomSpace + runway } : { paddingBottom: bottomSpace },
-      ]}
+      contentContainerStyle={{ paddingBottom: bottomSpace }}
     />
   );
 });
 
 const useStyles = makeStyles((t) => ({
-  content: { paddingTop: 2, paddingBottom: 16 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: t.space.xl, paddingTop: t.space.md, paddingBottom: 4 },
-  headerLabel: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: t.space.xl, paddingTop: GROUP_GAP },
+  headerLabel: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: HOUR_ROW },
   add: { width: 44, height: 36, borderRadius: t.radius.sm, borderWidth: t.border.hairline, borderColor: t.colors.lineStrong, alignItems: 'center', justifyContent: 'center' },
   addHidden: { opacity: 0 },
   inlineDrop: {
@@ -402,13 +484,13 @@ const useStyles = makeStyles((t) => ({
   inlineDropText: { fontFamily: font.semibold, fontSize: 12.5, color: t.colors.text },
   card: {
     marginHorizontal: t.space.xl, backgroundColor: t.colors.surface,
-    borderWidth: t.border.hairline, borderColor: t.colors.border, borderRadius: t.radius.lg, overflow: 'hidden',
+    borderWidth: 1, borderColor: t.colors.border, borderRadius: 18, overflow: 'hidden',
   },
-  row: { flexDirection: 'row', alignItems: 'center', gap: t.space.md, minHeight: 48, paddingHorizontal: 14 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: t.space.md, minHeight: FOOD_ROW, paddingHorizontal: t.space.lg },
   rowSelected: { backgroundColor: `${t.colors.text}${t.scheme === 'dark' ? '1C' : '0F'}` },
   rowCopied: { backgroundColor: `${t.colors.text}${t.scheme === 'dark' ? '14' : '0B'}` },
   rowMoving: { opacity: 0.44 },
-  divider: { borderTopWidth: t.border.hairline, borderTopColor: t.colors.track },
+  detail: { marginTop: 2 },
   main: { flex: 1, minWidth: 0 },
   titleLine: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
   copiedTag: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999, backgroundColor: t.colors.track },

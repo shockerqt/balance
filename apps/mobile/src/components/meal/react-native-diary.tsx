@@ -3,7 +3,7 @@ import { Alert, ScrollView, TouchableOpacity, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
 import { useIsFocused } from 'expo-router/react-navigation';
-import Animated, { useAnimatedStyle, useAnimatedReaction, runOnJS, type SharedValue, useSharedValue } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useAnimatedReaction, useDerivedValue, runOnJS, type SharedValue, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Card, Icon, Text } from '@/components/ui';
 import { useMealActions, useMealDay, useMealHydrated, useMealStore, type LoggedFoodItem } from '@/hooks/use-meal-store';
 import { usePreferencesStore } from '@/hooks/use-preferences-store';
@@ -28,15 +28,16 @@ import {
 import { formatCalories } from '@/lib/nutrition';
 import { font, makeStyles, useTheme } from '@/theme';
 import { DateStripHeader } from './date-strip-header';
-import { StickyMacroHeader } from './sticky-macro-header';
+import { COMPACT_SUMMARY_HEIGHT, StickyMacroHeader } from './sticky-macro-header';
 import { NativeDayWindow } from './native-day-window';
-import { MealGroupFeed } from './meal-group-feed';
+import { MealGroupFeed, SUMMARY_HEIGHT, type MealGroupFeedHandle } from './meal-group-feed';
 import { HourSheet } from './hour-sheet';
-import type { HourRailFeedHandle } from './hour-rail-feed';
 import { prepareSelectionCopy, selectionCopyPlanIsCurrent, type SelectionCopyPlan } from './native/copy-selection-contract';
 
 type ActiveSelection = { date: string; ids: ReadonlySet<string> };
 const CURRENT_HOUR = 'now';
+/** Posición de scroll de cada día, solo en memoria. Sobrevive a que su página se desmonte. */
+type DayScrollMemory = { offsets: Map<string, number>; toTop: Map<string, () => void> };
 
 export function ReactNativeDiary({
   today = todayId(),
@@ -66,23 +67,8 @@ export function ReactNativeDiary({
   const selectionRef = useRef(selection);
   selectionRef.current = selection;
 
-  const headerScroll = useSharedValue(0);
-  const activeDay = useSharedValue(dateIdToEpochDay(date));
-  const [compact, setCompact] = useState(false);
-  useLayoutEffect(() => {
-    activeDay.value = dateIdToEpochDay(date);
-    headerScroll.value = 0;
-    setCompact(false);
-  }, [date, revision, activeDay, headerScroll]);
-  useAnimatedReaction(
-    () => headerScroll.value >= 108,
-    (next, prev) => {
-      if (next !== prev) runOnJS(setCompact)(next);
-    },
-  );
-  const headerStyle = useAnimatedStyle(() => ({
-    height: 136 - 58 * Math.min(1, Math.max(0, headerScroll.value / 216)),
-  }));
+  const [scrollMemory] = useState<DayScrollMemory>(() => ({ offsets: new Map(), toTop: new Map() }));
+  const scrollToTop = useCallback(() => scrollMemory.toTop.get(logsDateStore.get())?.(), [scrollMemory]);
   const position = useSharedValue(dateIdToEpochDay(date));
   const interaction = useSharedValue(0);
 
@@ -259,8 +245,7 @@ export function ReactNativeDiary({
         onClearSelection={clearSelection}
         onDropAtHour={dropTrayAt}
         onCustomHour={openCustomHour}
-        headerScroll={headerScroll}
-        activeDay={activeDay}
+        scrollMemory={scrollMemory}
       />
     ),
     [
@@ -278,8 +263,7 @@ export function ReactNativeDiary({
       clearSelection,
       dropTrayAt,
       openCustomHour,
-      headerScroll,
-      activeDay,
+      scrollMemory,
     ],
   );
 
@@ -321,18 +305,15 @@ export function ReactNativeDiary({
 
   return (
     <View style={{ flex: 1 }}>
-      <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 5, overflow: 'hidden' }, headerStyle]}>
-        <DateStripHeader
-          compact={compact}
-          collapseScroll={headerScroll}
-          selectedDateId={date}
-          onSelectDate={setDate}
-          onShiftDate={logsDateStore.shift}
-          pagerPosition={position}
-          pagerInteraction={interaction}
-          active={active}
-        />
-      </Animated.View>
+      <DateStripHeader
+        selectedDateId={date}
+        onSelectDate={setDate}
+        onShiftDate={logsDateStore.shift}
+        onPressToday={scrollToTop}
+        pagerPosition={position}
+        pagerInteraction={interaction}
+        active={active}
+      />
       <NativeDayWindow
         dateId={date}
         revision={revision}
@@ -399,8 +380,7 @@ const DiaryDay = React.memo(function DiaryDay({
   onClearSelection,
   onDropAtHour,
   onCustomHour,
-  headerScroll,
-  activeDay,
+  scrollMemory,
 }: {
   date: string;
   today: string;
@@ -417,32 +397,13 @@ const DiaryDay = React.memo(function DiaryDay({
   onClearSelection: () => void;
   onDropAtHour: (hour: string) => void;
   onCustomHour: () => void;
-  headerScroll: SharedValue<number>;
-  activeDay: SharedValue<number>;
+  scrollMemory: DayScrollMemory;
 }) {
   const styles = useStyles();
   const router = useRouter();
   const scrollOffset = useSharedValue(0);
-  const dayNumber = dateIdToEpochDay(date);
-  const [compact, setCompact] = useState(false);
-  useAnimatedReaction(
-    () => ({ offset: scrollOffset.value, day: activeDay.value }),
-    (next) => {
-      if (next.day === dayNumber) headerScroll.value = Math.max(0, next.offset);
-    },
-  );
-  useAnimatedReaction(
-    () => scrollOffset.value > 0,
-    (next, prev) => {
-      if (next !== prev) runOnJS(setCompact)(next);
-    },
-  );
-  const expandedSummaryStyle = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - scrollOffset.value / 72) }));
-  const compactSummaryStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, (scrollOffset.value - 54) / 162)) }));
-  const summaryStyle = useAnimatedStyle(() => {
-    const p = Math.min(1, Math.max(0, scrollOffset.value / 216));
-    return { top: 136 - 58 * p, height: 188 - 158 * p };
-  });
+  const maxOffset = useSharedValue(0);
+  const summaryHeight = useSharedValue(SUMMARY_HEIGHT);
 
   const log = useMealDay(date);
   const hydrated = useMealHydrated();
@@ -450,13 +411,8 @@ const DiaryDay = React.memo(function DiaryDay({
     onFoodsChange(date, log.foods);
   }, [date, log.foods, onFoodsChange]);
 
-  const feed = useRef<HourRailFeedHandle>(null);
+  const feed = useRef<MealGroupFeedHandle>(null);
   const focused = useRef(false);
-  useLayoutEffect(() => {
-    scrollOffset.value = 0;
-    setCompact(false);
-    feed.current?.resetScroll();
-  }, [date, scrollOffset]);
 
   const live = () => focused.current && logsDateStore.get() === date;
   useFocusEffect(
@@ -467,17 +423,32 @@ const DiaryDay = React.memo(function DiaryDay({
       };
     }, []),
   );
+  useEffect(() => {
+    const scrollToTop = () => feed.current?.scrollToTop();
+    scrollMemory.toTop.set(date, scrollToTop);
+    return () => {
+      if (scrollMemory.toTop.get(date) === scrollToTop) scrollMemory.toTop.delete(date);
+    };
+  }, [date, scrollMemory]);
   useEffect(
     () =>
       logsDateStore.subscribe(() => {
-        if (logsDateStore.get() === date) {
-          scrollOffset.value = 0;
-          setCompact(false);
-          feed.current?.resetScroll();
-        }
+        if (logsDateStore.get() === date) feed.current?.settleScroll();
       }),
-    [date, scrollOffset],
+    [date],
   );
+  // Al cambiar de cuenta el almacén deja de estar hidratado: esas posiciones ya no valen.
+  useEffect(() => {
+    if (!hydrated) scrollMemory.offsets.clear();
+  }, [hydrated, scrollMemory]);
+  const rememberOffset = useCallback(
+    (offset: number) => {
+      if (offset > 0) scrollMemory.offsets.set(date, offset);
+      else scrollMemory.offsets.delete(date);
+    },
+    [date, scrollMemory],
+  );
+  const isCurrentDay = useCallback(() => logsDateStore.get() === date, [date]);
   useEffect(() => {
     if (isSelectionMode && selectedIds && Array.from(selectedIds).some((id) => !log.foods.some((food) => food.id === id))) {
       onClearSelection();
@@ -492,6 +463,25 @@ const DiaryDay = React.memo(function DiaryDay({
       router.push({ pathname: '/food-edit', params: { dateId: date, foodId: food.id } });
     }
   };
+
+  const openNutrition = useCallback(() => {
+    if (focused.current && logsDateStore.get() === date && !isSelectionMode) {
+      router.push({ pathname: '/day-nutrition', params: { dateId: date } });
+    }
+  }, [date, isSelectionMode, router]);
+  const summary = useMemo(
+    () => (
+      <View
+        style={styles.summary}
+        onLayout={(event) => {
+          summaryHeight.value = event.nativeEvent.layout.height;
+        }}
+      >
+        <StickyMacroHeader {...log} targetCalories={targetCalories} foods={log.foods} onPress={openNutrition} />
+      </View>
+    ),
+    [log, targetCalories, openNutrition, summaryHeight, styles],
+  );
 
   const isTraySourceDate = Boolean(tray && tray.sourceDate === date);
   const trayHours = useMemo(() => (tray ? trayOriginHours(tray.entries) : []), [tray]);
@@ -566,7 +556,7 @@ const DiaryDay = React.memo(function DiaryDay({
         accessibilityRole="progressbar"
         accessibilityLabel="Cargando registros del día"
         accessibilityState={{ busy: true }}
-        style={{ flex: 1, paddingTop: 136, paddingHorizontal: 20, gap: 14 }}
+        style={{ flex: 1, paddingTop: 8, paddingHorizontal: 20, gap: 14 }}
       >
         <Card padding="md" style={{ gap: 12 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
@@ -586,41 +576,13 @@ const DiaryDay = React.memo(function DiaryDay({
 
   return (
     <View style={{ flex: 1 }}>
-      <Animated.View style={[{ position: 'absolute', left: 0, right: 0, zIndex: 4, overflow: 'hidden' }, summaryStyle]}>
-        <Animated.View
-          pointerEvents={compact ? 'none' : 'auto'}
-          accessibilityElementsHidden={compact}
-          importantForAccessibility={compact ? 'no-hide-descendants' : 'auto'}
-          style={expandedSummaryStyle}
-        >
-          <StickyMacroHeader
-            {...log}
-            targetCalories={targetCalories}
-            foods={log.foods}
-            onPress={() => {
-              if (live() && !isSelectionMode) router.push({ pathname: '/day-nutrition', params: { dateId: date } });
-            }}
-          />
-        </Animated.View>
-        <Animated.View
-          pointerEvents={compact ? 'auto' : 'none'}
-          accessibilityElementsHidden={!compact}
-          importantForAccessibility={compact ? 'auto' : 'no-hide-descendants'}
-          style={[{ position: 'absolute', left: 0, right: 0, top: 0 }, compactSummaryStyle]}
-        >
-          <StickyMacroHeader
-            compact
-            {...log}
-            targetCalories={targetCalories}
-            foods={log.foods}
-            onPress={() => {
-              if (live() && !isSelectionMode) router.push({ pathname: '/day-nutrition', params: { dateId: date } });
-            }}
-          />
-        </Animated.View>
-      </Animated.View>
       <MealGroupFeed
+        summary={summary}
         scrollOffset={scrollOffset}
+        maxOffset={maxOffset}
+        initialOffset={scrollMemory.offsets.get(date)}
+        onOffsetChange={rememberOffset}
+        isCurrentDay={isCurrentDay}
         showMacros={showMacros}
         ref={feed}
         foods={log.foods}
@@ -649,7 +611,59 @@ const DiaryDay = React.memo(function DiaryDay({
         onDropAtHour={onDropAtHour}
         onCustomHour={onCustomHour}
       />
+      <SummaryBar
+        foods={log.foods}
+        targetCalories={targetCalories}
+        onPress={openNutrition}
+        scrollOffset={scrollOffset}
+        maxOffset={maxOffset}
+        summaryHeight={summaryHeight}
+      />
     </View>
+  );
+});
+
+/* Barra superpuesta que reemplaza al resumen cuando la lista ya lo ocultó.
+   No ocupa espacio en la lista. Su estado vive aquí para que cruzar el umbral
+   no vuelva a renderizar el día. */
+const SummaryBar = React.memo(function SummaryBar({
+  foods,
+  targetCalories,
+  onPress,
+  scrollOffset,
+  maxOffset,
+  summaryHeight,
+}: {
+  foods: LoggedFoodItem[];
+  targetCalories: number;
+  onPress: () => void;
+  scrollOffset: SharedValue<number>;
+  maxOffset: SharedValue<number>;
+  summaryHeight: SharedValue<number>;
+}) {
+  const styles = useStyles();
+  const [shown, setShown] = useState(false);
+  // Legend puede informar una posición que el contenido actual ya no alcanza.
+  const covered = useDerivedValue(
+    () => Math.min(scrollOffset.value, maxOffset.value) >= summaryHeight.value - COMPACT_SUMMARY_HEIGHT,
+  );
+  useAnimatedReaction(
+    () => covered.value,
+    (next, prev) => {
+      if (next !== prev) runOnJS(setShown)(next);
+    },
+  );
+  const fade = useAnimatedStyle(() => ({ opacity: withTiming(covered.value ? 1 : 0, { duration: 120 }) }));
+  return (
+    <Animated.View
+      testID="summary-bar"
+      pointerEvents={shown ? 'auto' : 'none'}
+      accessibilityElementsHidden={!shown}
+      importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'}
+      style={[styles.summaryBar, fade]}
+    >
+      <StickyMacroHeader compact targetCalories={targetCalories} foods={foods} onPress={onPress} />
+    </Animated.View>
   );
 });
 
@@ -928,6 +942,8 @@ function ClipboardTray({
 }
 
 const useStyles = makeStyles((t) => ({
+  summary: { paddingVertical: t.space.sm },
+  summaryBar: { position: 'absolute', top: 0, left: 0, right: 0 },
   selectionBar: {
     position: 'absolute', bottom: 0, left: 0, right: 0, zIndex: 8,
     flexDirection: 'row', alignItems: 'center', gap: 6,

@@ -48,7 +48,7 @@ async function harness(populated, initialDoc) {
     'expo-router':{Stack:{Screen:host('Stack')},useRouter:()=>({push(){}}),useFocusEffect:fn=>React.useEffect(fn,[fn])},
     'expo-router/react-navigation':{useIsFocused:()=>true},
     'expo-crypto':{randomUUID:()=>require('node:crypto').randomUUID()},'./native/copy-selection-contract':load('src/components/meal/native/copy-selection-contract.ts',{'@/lib/dates':local('./src/lib/dates.ts'),'@/services/sync/types':types}),
-    'react-native-reanimated':{__esModule:true,default:{View:host('AnimatedView')},useSharedValue:v=>React.useRef({value:v}).current,useAnimatedStyle:fn=>fn(),useAnimatedReaction(){},runOnJS:fn=>fn},
+    'react-native-reanimated':{__esModule:true,default:{View:host('AnimatedView')},useSharedValue:v=>React.useRef({value:v}).current,useAnimatedStyle:fn=>fn(),useDerivedValue:read=>({get value(){return read();}}),withTiming:v=>v,useAnimatedReaction(){},runOnJS:fn=>fn},
     '@/components/ui':ui,'@/hooks/use-preferences-store':preferences,
     '@/hooks/use-auth':{useAuth:()=>({isGuest:true})},
     '@/hooks/use-meal-store':{useMealDay:()=>day,useMealActions:()=>({}),useMealHydrated:()=>true,useMealStore:()=>({dayLogs,mealDocuments:[],hydrated:true}),emptyDayLog:local('./src/lib/meal-day-projection.ts').emptyDayLog,sumDay:local('./src/lib/nutrition.ts').sumNutrition},
@@ -63,9 +63,9 @@ async function harness(populated, initialDoc) {
     '@/components/updates/update-information':{UpdateInformation:host('Updates')},
     '@/components/summary/macro-grid':{MacroGrid:host('Macros')},'@/components/summary/weekly-chart':{WeeklyChart:host('Weekly')},'@/components/weight/weight-trend-card':{WeightTrendCard:host('Weight')},
     './native/interface-contract':{createInterfaceDaysProjector:()=>()=>({})},
-    './date-strip-header':{DateStripHeader:host('DateHeader')},'./sticky-macro-header':{StickyMacroHeader:host('DiaryCalories')},
+    './date-strip-header':{DateStripHeader:host('DateHeader')},'./sticky-macro-header':{COMPACT_SUMMARY_HEIGHT:40,StickyMacroHeader:host('DiaryCalories')},
     './native-day-window':{NativeDayWindow:props=>React.createElement('NativePager',props,props.renderDay(props.dateId))},
-    './meal-group-feed':{MealGroupFeed:host('Feed')},
+    './meal-group-feed':{SUMMARY_HEIGHT:208,MealGroupFeed:props=>React.createElement('Feed',props,props.summary)},
     './hour-sheet':{HourSheet:host('HourSheet')},
   };
   const Settings=load('src/app/settings.tsx',stubs).default;
